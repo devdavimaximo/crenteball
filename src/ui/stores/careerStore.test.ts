@@ -4,11 +4,14 @@ import 'fake-indexeddb/auto';
 
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { LIGA_BRASIL } from '@/content';
+import { BRASIL_NAMES, LIGA_BRASIL } from '@/content';
 import { DEFAULT_APPEARANCE } from '@/engine/domain/appearance';
 import { createAttributes } from '@/engine/domain/attributes';
+import type { GameState } from '@/engine/domain/state';
 import { STARTING_ATTRIBUTE } from '@/engine/balance/career';
 import { SCHEMA_VERSION } from '@/engine/meta';
+import { matchdayResult, prepareMatchday } from '@/engine/systems/matchday';
+import { seasonRounds } from '@/engine/systems/playerSeason';
 import { AUTO_SLOT, db } from '@/persistence/db';
 import { readSave, writeSave } from '@/persistence/saves';
 
@@ -122,6 +125,64 @@ describe('save', () => {
     const persisted = await readSave(AUTO_SLOT);
     expect(persisted.ok).toBe(true);
     if (persisted.ok) expect(persisted.state.clock.week).toBe(5);
+  });
+});
+
+describe('the career’s three moves', () => {
+  /** The store orchestrates; these tests check it wires the engine, not the rules. */
+  async function career(): Promise<GameState> {
+    await store().create(DRAFT, NOW);
+    const current = store().state;
+    if (!current) throw new Error('career was not created');
+    return current;
+  }
+
+  it('records a match the player finished, and writes it through', async () => {
+    const state = await career();
+    const matchday = prepareMatchday(state, LIGA_BRASIL, BRASIL_NAMES);
+    if (!matchday) throw new Error('no fixture to play');
+
+    const played = matchdayResult(matchday, {
+      playerGoalMinutes: [22, 71],
+      assists: 1,
+      rating: 8.3,
+    });
+    await store().playedMatch(played);
+
+    expect(store().state?.seasonMatches).toEqual([played]);
+
+    const persisted = await readSave(AUTO_SLOT);
+    expect(persisted.ok).toBe(true);
+    if (persisted.ok) expect(persisted.state.seasonMatches[0]?.playerGoals).toBe(2);
+  });
+
+  it('moves the week on and pays for it', async () => {
+    const state = await career();
+    await store().advanceWeek();
+
+    expect(store().state?.clock.week).toBe(2);
+    expect(store().state?.finances.balance).toBe(
+      state.finances.balance + state.contract.weeklyWage,
+    );
+  });
+
+  it('turns the season over, archiving what was played', async () => {
+    const state = await career();
+    await store().save({ ...state, clock: { season: 1, week: seasonRounds(LIGA_BRASIL) } });
+    await store().endSeason();
+
+    expect(store().state?.clock).toEqual({ season: 2, week: 1 });
+    expect(store().state?.history).toHaveLength(1);
+  });
+
+  it('does nothing at all without a career loaded', async () => {
+    await store().discard();
+
+    await store().advanceWeek();
+    await store().endSeason();
+
+    expect(store().status).toBe('empty');
+    expect(store().state).toBeNull();
   });
 });
 

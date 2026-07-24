@@ -13,13 +13,16 @@
  */
 import { create } from 'zustand';
 
-import { LIGA_BRASIL } from '@/content';
+import { BRASIL_NAMES, LIGA_BRASIL } from '@/content';
 import type { Appearance } from '@/engine/domain/appearance';
 import type { Attributes } from '@/engine/domain/attributes';
-import type { GameState, Position } from '@/engine/domain/state';
+import type { GameState, PlayedMatch, Position } from '@/engine/domain/state';
 import { seedFromString } from '@/engine/rng';
 import type { LoadError } from '@/engine/save/load';
 import { firstClubRngFor, startCareer } from '@/engine/systems/career';
+import { recordMatch } from '@/engine/systems/playerSeason';
+import { advanceSeason } from '@/engine/systems/seasonRollover';
+import { advanceWeek } from '@/engine/systems/week';
 import { AUTO_SLOT } from '@/persistence/db';
 import { deleteSave, readSave, writeSave } from '@/persistence/saves';
 
@@ -46,6 +49,15 @@ export interface CareerStore {
   /** Persists a state the engine produced. Every system change lands here. */
   save: (next: GameState) => Promise<void>;
   discard: () => Promise<void>;
+
+  /**
+   * The career's three moves. Each is the same shape — hand the current state
+   * to an engine function, write what comes back — and each is here rather
+   * than in a screen so that no component ever holds a half-applied career.
+   */
+  playedMatch: (played: PlayedMatch) => Promise<void>;
+  advanceWeek: () => Promise<void>;
+  endSeason: () => Promise<void>;
 }
 
 /**
@@ -60,7 +72,7 @@ function seedForCareer(name: string, createdAt: string): number {
   return seedFromString(`${name}@${createdAt}`);
 }
 
-export const useCareerStore = create<CareerStore>((set) => ({
+export const useCareerStore = create<CareerStore>((set, get) => ({
   status: 'loading',
   state: null,
   savedAt: null,
@@ -116,5 +128,23 @@ export const useCareerStore = create<CareerStore>((set) => ({
   async discard() {
     await deleteSave(AUTO_SLOT);
     set({ status: 'empty', state: null, savedAt: null, error: null });
+  },
+
+  async playedMatch(played) {
+    const current = get().state;
+    if (!current) return;
+    await get().save(recordMatch(current, played));
+  },
+
+  async advanceWeek() {
+    const current = get().state;
+    if (!current) return;
+    await get().save(advanceWeek(current, LIGA_BRASIL).state);
+  },
+
+  async endSeason() {
+    const current = get().state;
+    if (!current) return;
+    await get().save(advanceSeason(current, LIGA_BRASIL, BRASIL_NAMES).state);
   },
 }));

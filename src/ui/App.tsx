@@ -63,7 +63,7 @@ function Splash({ children }: { children: React.ReactNode }) {
  * cannot be read is the one case that must never silently become "start over"
  * — that would delete a career to fix a bug.
  */
-function CareerScreen() {
+function CareerScreen({ hash }: { hash: string }) {
   const status = useCareerStore((store) => store.status);
   const state = useCareerStore((store) => store.state);
   const discard = useCareerStore((store) => store.discard);
@@ -96,15 +96,18 @@ function CareerScreen() {
 
   if (status === 'empty' || !state) return <CreateAthlete />;
 
+  // The match is part of the career now, not a screen of its own: it needs a
+  // loaded save, so it can only be reached through the same gate.
+  if (hash === '#partida' || hash === '#match') return <TopDownMatch state={state} />;
+
   return <CareerHome state={state} />;
 }
 
 function Screen({ hash }: { hash: string }) {
-  if (hash === '#partida' || hash === '#match') return <TopDownMatch />;
   if (hash.startsWith('#treino') || hash.startsWith('#jogar')) return <TopDownPlay />;
   if (hash.startsWith('#topdown')) return <TopDownPreview />;
 
-  return <CareerScreen />;
+  return <CareerScreen hash={hash} />;
 }
 
 export function App() {

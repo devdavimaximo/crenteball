@@ -1,17 +1,21 @@
-import { findClub, findLeague } from '@/content';
+import { LIGA_BRASIL, findClub, findLeague } from '@/content';
 import type { GameState } from '@/engine/domain/state';
+import { matchInRound, nextFixture, seasonRounds } from '@/engine/systems/playerSeason';
 import { AthletePortrait } from '@/ui/components/AthletePortrait';
 import { formatMoney, t } from '@/ui/i18n';
 import type { TranslationKey } from '@/ui/i18n';
 import { useCareerStore } from '@/ui/stores/careerStore';
 
 /**
- * Where a loaded career lands.
+ * Where a loaded career lands, and where its week turns.
  *
- * Deliberately thin: this is the proof that creation, the save and the boot
- * path are wired end to end, not the career hub. Fixtures, table and the week
- * loop arrive with the season (M4.3/M4.4) — building them here first would
- * mean building them twice.
+ * The one screen that owns the loop: play the round, then move the week on.
+ * Training (M4.6) and the post-match devotional (M4.7) slot in between those
+ * two steps, which is exactly why the match screen does not advance the clock
+ * itself — it would have to give the job back.
+ *
+ * Still not the career hub: the table, the season's numbers and the history
+ * are read from the engine already and have nowhere to be shown yet.
  */
 
 interface FactProps {
@@ -24,6 +28,74 @@ function Fact({ label, value }: FactProps) {
     <div className="bg-noite-950 px-3 py-3.5">
       <dt className="eyebrow text-[0.55rem] text-white/40">{label}</dt>
       <dd className="numeric mt-1.5 text-base font-black text-white">{value}</dd>
+    </div>
+  );
+}
+
+/** What this week asks of him: play it, move past it, or close the season. */
+function Week({ state }: { state: GameState }) {
+  const advanceWeek = useCareerStore((store) => store.advanceWeek);
+  const endSeason = useCareerStore((store) => store.endSeason);
+
+  const fixture = nextFixture(state, LIGA_BRASIL);
+  const played = matchInRound(state, state.clock.week);
+
+  if (!fixture) {
+    return (
+      <div className="w-full text-center">
+        <p className="text-sm font-semibold text-white">
+          {t('career.seasonOver', { season: state.clock.season })}
+        </p>
+        <p className="mt-1.5 text-xs text-white/40">
+          {t('career.seasonOverHint', { rounds: seasonRounds(LIGA_BRASIL) })}
+        </p>
+        <button
+          type="button"
+          onClick={() => void endSeason()}
+          className="mt-4 min-h-13 w-full rounded-full bg-relva-500 px-8 text-sm font-bold tracking-tight text-white transition-transform active:scale-95"
+        >
+          {t('career.endSeason')}
+        </button>
+      </div>
+    );
+  }
+
+  const opponent = findClub(LIGA_BRASIL, fixture.opponentClubId);
+  const opponentName = opponent?.name ?? fixture.opponentClubId;
+
+  return (
+    <div className="w-full text-center">
+      <p className="eyebrow text-white/40">{t('career.round', { round: fixture.round })}</p>
+      <p className="mt-1.5 text-sm font-semibold text-white">
+        {t(fixture.isHome ? 'career.fixtureHome' : 'career.fixtureAway', { club: opponentName })}
+      </p>
+
+      {played ? (
+        <>
+          <p className="mt-3 text-xs font-semibold text-relva-300">{t('career.matchPlayed')}</p>
+          <p className="numeric mt-1 text-sm text-white/55">
+            {t('career.yourResult', {
+              own: fixture.isHome ? played.homeGoals : played.awayGoals,
+              theirs: fixture.isHome ? played.awayGoals : played.homeGoals,
+              rating: played.rating.toFixed(1),
+            })}
+          </p>
+          <button
+            type="button"
+            onClick={() => void advanceWeek()}
+            className="mt-4 min-h-13 w-full rounded-full bg-relva-500 px-8 text-sm font-bold tracking-tight text-white transition-transform active:scale-95"
+          >
+            {t('career.advanceWeek')}
+          </button>
+        </>
+      ) : (
+        <a
+          href="#partida"
+          className="mt-4 flex min-h-13 items-center justify-center rounded-full bg-relva-500 px-8 text-sm font-bold tracking-tight text-white transition-transform active:scale-95"
+        >
+          {t('career.playMatch')}
+        </a>
+      )}
     </div>
   );
 }
@@ -72,12 +144,7 @@ export function CareerHome({ state }: { state: GameState }) {
         </p>
 
         <div className="flex w-full flex-col gap-2.5">
-          <a
-            href="#partida"
-            className="flex min-h-13 items-center justify-center rounded-full bg-relva-500 px-8 text-sm font-bold tracking-tight text-white transition-transform active:scale-95"
-          >
-            {t('career.playMatch')}
-          </a>
+          <Week state={state} />
           <button
             type="button"
             onClick={confirmDiscard}

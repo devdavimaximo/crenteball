@@ -67,6 +67,11 @@ export function nextFixture(state: GameState, league: LeagueData): PlayerFixture
   };
 }
 
+/** The result he recorded in a round, if he has played it. */
+export function matchInRound(state: GameState, round: number): PlayedMatch | undefined {
+  return state.seasonMatches.find((match) => match.round === round);
+}
+
 /**
  * The last round the whole league has finished.
  *

@@ -1,17 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { DEFAULT_APPEARANCE } from '@/engine/domain/appearance';
+import { BRASIL_NAMES, LIGA_BRASIL, findClub } from '@/content';
+import type { ClubData } from '@/content';
+import type { GameState } from '@/engine/domain/state';
 import { createRng, deriveSeed } from '@/engine/rng';
 import { classifyAction, resolveAction } from '@/engine/sim/action';
-import type { ActionResult, PlayerSkills } from '@/engine/sim/action';
-import {
-  MATCH_MINUTES,
-  finalScore,
-  planMatch,
-  playerMatchRngFor,
-  pressureFor,
-  scoreAt,
-} from '@/engine/systems/playerMatch';
+import type { ActionResult } from '@/engine/sim/action';
+import { actionRngFor, matchdayResult, prepareMatchday } from '@/engine/systems/matchday';
+import { MATCH_MINUTES, finalScore, pressureFor, scoreAt } from '@/engine/systems/playerMatch';
 import { matchPerformance } from '@/engine/systems/rating';
 import type { RatedShot } from '@/engine/systems/rating';
 import { buildScene } from '@/render/buildScene';
@@ -25,35 +21,28 @@ import { MatchHud } from '@/ui/match/MatchHud';
 import { defaultSlingConfig, previewSling, readSling } from '@/ui/match/slingControl';
 import type { ScreenPoint } from '@/ui/match/slingControl';
 import { useTopDownRenderer } from '@/ui/match/useTopDownRenderer';
+import { useCareerStore } from '@/ui/stores/careerStore';
 
 /**
- * The whole match, played top-down through its key moments (slice F).
+ * His fixture of the week, played top-down through its key moments.
  *
- * The engine plans the fixture up front — the player's moments and when the
- * other twenty-one players score — so the scoreline is never rigged around his
- * performance. He pulls back and shoots, passes or crosses; the ball flies to
- * the engine's outcome; the game moves on. A devotion slider exposes the faith
- * mechanic for playtesting.
+ * Everything about *this* match — who he faces, how strong they are, which
+ * keeper is in the way, how steady he feels — comes from the career through
+ * `prepareMatchday`. The screen decides nothing: it reads a drag, animates the
+ * ball to the outcome the engine returned, and at full time hands one
+ * `PlayedMatch` back to the save.
+ *
+ * The engine plans the fixture up front — his moments, and when the other
+ * twenty-one players score — so the scoreline is never rigged around his
+ * performance.
  */
 
-const CLUB = { short: 'AGU', primary: '#c8102e', secondary: '#f2f2f2' };
-const OPPONENT = { short: 'SLM' };
+const KEEPER_KIT = { primary: '#f0b429', secondary: '#7a5a12' };
 
-const KITS = {
-  player: { primary: CLUB.primary, secondary: CLUB.secondary },
-  opponent: { primary: '#1c2431', secondary: '#39445a' },
-  keeper: { primary: '#f0b429', secondary: '#7a5a12' },
-};
-
-const SETUP = {
-  position: 'FW',
-  teamStrength: 62,
-  opponentStrength: 54,
-  isHome: true,
-  energy: 100,
-} as const;
-
-const ATTRIBUTES = { finishing: 60, passing: 60, dribbling: 56, keeperRating: 52 };
+/** A club that is not in the content file cannot be rendered; nor can it be reached. */
+function kitOf(club: ClubData | undefined, fallback: { primary: string; secondary: string }) {
+  return club ? { primary: club.colours.primary, secondary: club.colours.secondary } : fallback;
+}
 
 type Phase = 'intro' | 'aiming' | 'outcome' | 'fulltime';
 
@@ -84,13 +73,48 @@ function ratedShotFor(result: ActionResult): RatedShot | null {
   return null;
 }
 
-export function TopDownMatch() {
-  const [matchSeed, setMatchSeed] = useState(1);
-  const [devotion, setDevotion] = useState(50);
+/** Nothing to play: between seasons, or on a week with no fixture. */
+function NoFixture() {
+  return (
+    <main className="flex h-full flex-col items-center justify-center gap-5 bg-noite-950 px-8 text-center">
+      <p className="text-sm text-white/60">{t('match.noFixture')}</p>
+      <a
+        href="#"
+        className="min-h-12 rounded-full bg-white/8 px-7 text-sm font-semibold leading-12 text-white/85 ring-1 ring-white/10"
+      >
+        {t('match.backHome')}
+      </a>
+    </main>
+  );
+}
 
-  const plan = useMemo(
-    () => planMatch(SETUP, playerMatchRngFor(20260721, 1, matchSeed, 'davi')),
-    [matchSeed],
+export function TopDownMatch({ state }: { state: GameState }) {
+  const matchday = useMemo(() => prepareMatchday(state, LIGA_BRASIL, BRASIL_NAMES), [state]);
+
+  if (!matchday) return <NoFixture />;
+  return <Fixture state={state} matchday={matchday} />;
+}
+
+function Fixture({
+  state,
+  matchday,
+}: {
+  readonly state: GameState;
+  readonly matchday: NonNullable<ReturnType<typeof prepareMatchday>>;
+}) {
+  const playedMatch = useCareerStore((store) => store.playedMatch);
+
+  const plan = matchday.plan;
+  const own = findClub(LIGA_BRASIL, matchday.clubId);
+  const opponent = findClub(LIGA_BRASIL, matchday.opponentClubId);
+
+  const kits = useMemo(
+    () => ({
+      player: kitOf(own, { primary: '#1b2438', secondary: '#7ddba4' }),
+      opponent: kitOf(opponent, { primary: '#1c2431', secondary: '#39445a' }),
+      keeper: KEEPER_KIT,
+    }),
+    [own, opponent],
   );
 
   const [index, setIndex] = useState(0);
@@ -104,29 +128,24 @@ export function TopDownMatch() {
   const dragStart = useRef<ScreenPoint | null>(null);
   const animating = useRef(false);
   const frameRef = useRef<number | null>(null);
+  const recorded = useRef(false);
 
   const moment = plan.moments[Math.min(index, plan.moments.length - 1)]!;
   const stats = matchPerformance(history);
   const minute = phase === 'fulltime' ? MATCH_MINUTES : moment.minute;
   const score = scoreAt(plan, playerGoalMinutes, minute);
-  const energy = Math.max(15, SETUP.energy - index * 9);
   const pressure = pressureFor(plan, playerGoalMinutes, moment);
-
-  const skills: PlayerSkills = useMemo(
-    () => ({ ...ATTRIBUTES, composure: devotion }),
-    [devotion],
-  );
 
   const scene = useMemo(
     () =>
       buildScene({
         moment,
-        appearance: DEFAULT_APPEARANCE,
-        kits: KITS,
-        rng: createRng(deriveSeed(7, index)),
+        appearance: state.player.appearance,
+        kits,
+        rng: createRng(deriveSeed(state.seed, 'scene', matchday.round, index)),
         aim: phase === 'aiming' ? aim : null,
       }),
-    [moment, index, phase, aim],
+    [moment, index, phase, aim, kits, state.player.appearance, state.seed, matchday.round],
   );
 
   const { containerRef, renderImperative } = useTopDownRenderer(scene);
@@ -163,9 +182,9 @@ export function TopDownMatch() {
     const spec = animationSpecFor(moment.ball, outcome, power);
     const base = buildScene({
       moment,
-      appearance: DEFAULT_APPEARANCE,
-      kits: KITS,
-      rng: createRng(deriveSeed(7, index)),
+      appearance: state.player.appearance,
+      kits,
+      rng: createRng(deriveSeed(state.seed, 'scene', matchday.round, index)),
       aim: null,
     });
 
@@ -232,9 +251,9 @@ export function TopDownMatch() {
     const outcome = resolveAction(
       moment,
       { dir: reading.dir, power: reading.power },
-      skills,
+      matchday.skills,
       pressure,
-      createRng(deriveSeed(20260721, matchSeed, index)),
+      actionRngFor(state, matchday.round, index),
     );
 
     const rated = ratedShotFor(outcome);
@@ -245,19 +264,29 @@ export function TopDownMatch() {
     playAction(outcome, reading.power);
   };
 
-  const restart = () => {
-    setMatchSeed((s) => s + 1);
-    setIndex(0);
-    setPhase('intro');
-    setHistory([]);
-    setPlayerGoalMinutes([]);
-    setAssists(0);
-    setResult(null);
-  };
-
   const full = finalScore(plan, playerGoalMinutes);
   const verdict =
     full.team > full.opponent ? 'match.won' : full.team === full.opponent ? 'match.drew' : 'match.lost';
+
+  // The result is written the moment the whistle goes, not when he taps the
+  // way out: a career game that loses a match to a closed tab is a career game
+  // nobody trusts. The ref makes it once — the store hands back a new state,
+  // which renders this screen again.
+  useEffect(() => {
+    if (phase !== 'fulltime' || recorded.current) return;
+    recorded.current = true;
+
+    void playedMatch(
+      matchdayResult(matchday, {
+        playerGoalMinutes,
+        assists,
+        rating: stats.rating,
+      }),
+    );
+  }, [phase, playedMatch, matchday, playerGoalMinutes, assists, stats.rating]);
+
+  const homeShort = matchday.isHome ? own?.shortName : opponent?.shortName;
+  const awayShort = matchday.isHome ? opponent?.shortName : own?.shortName;
 
   return (
     <main className="relative h-full touch-none select-none bg-noite-950">
@@ -271,12 +300,12 @@ export function TopDownMatch() {
       />
 
       <MatchHud
-        homeShort={CLUB.short}
-        awayShort={OPPONENT.short}
-        homeGoals={score.team}
-        awayGoals={score.opponent}
+        homeShort={homeShort ?? matchday.clubId}
+        awayShort={awayShort ?? matchday.opponentClubId}
+        homeGoals={matchday.isHome ? score.team : score.opponent}
+        awayGoals={matchday.isHome ? score.opponent : score.team}
         minute={minute}
-        energy={energy}
+        energy={state.player.condition.energy}
         rating={stats.rating}
       />
 
@@ -317,12 +346,12 @@ export function TopDownMatch() {
           <p className="eyebrow text-relva-300">{t('match.fullTime')}</p>
           <div>
             <p className="numeric text-6xl font-black tracking-tighter text-white">
-              {full.team}
+              {matchday.isHome ? full.team : full.opponent}
               <span className="px-2 font-normal text-white/25">–</span>
-              {full.opponent}
+              {matchday.isHome ? full.opponent : full.team}
             </p>
             <p className="mt-2 text-sm font-bold tracking-[0.06em] text-white/60">
-              {CLUB.short} <span className="text-white/25">·</span> {OPPONENT.short}
+              {homeShort} <span className="text-white/25">·</span> {awayShort}
             </p>
           </div>
           <p
@@ -351,30 +380,12 @@ export function TopDownMatch() {
             ))}
           </dl>
 
-          <button
-            type="button"
-            onClick={restart}
-            className="mt-2 min-h-12 rounded-full bg-relva-500 px-8 text-sm font-bold tracking-tight text-white transition-transform active:scale-95"
+          <a
+            href="#"
+            className="mt-2 min-h-12 rounded-full bg-relva-500 px-8 text-sm font-bold leading-12 tracking-tight text-white transition-transform active:scale-95"
           >
-            {t('match.playAgain')}
-          </button>
-        </div>
-      )}
-
-      {phase !== 'fulltime' && (
-        <div className="absolute inset-x-0 bottom-0 px-5 pb-5">
-          <label className="flex items-center gap-3 text-[0.65rem] uppercase tracking-wider text-white/40">
-            {t('match.devotionLab')}
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={devotion}
-              onChange={(e) => setDevotion(Number(e.target.value))}
-              className="h-1 flex-1 accent-relva-500"
-            />
-            <span className="numeric text-white/60">{devotion}</span>
-          </label>
+            {t('match.backHome')}
+          </a>
         </div>
       )}
     </main>
