@@ -96,7 +96,30 @@ export function seasonTable(
   league: LeagueData,
   names: NamePool,
 ): TableRow[] {
-  const throughRound = playedThrough(state);
+  return tableThrough(state, league, names, playedThrough(state));
+}
+
+/**
+ * The standings with every round of the season counted, played or not.
+ *
+ * What the season is archived on. `seasonTable` deliberately hides a round the
+ * player has not reached yet, and using it to write the history would file a
+ * final table with the last round missing whenever he skipped it.
+ */
+export function finalTable(
+  state: GameState,
+  league: LeagueData,
+  names: NamePool,
+): TableRow[] {
+  return tableThrough(state, league, names, seasonRounds(league));
+}
+
+function tableThrough(
+  state: GameState,
+  league: LeagueData,
+  names: NamePool,
+  throughRound: number,
+): TableRow[] {
   const clubId = state.contract.clubId;
 
   const played = state.seasonMatches.filter((match) => match.round <= throughRound);

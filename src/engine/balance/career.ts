@@ -81,6 +81,17 @@ export const FIRST_WAGE_PER_REPUTATION = fromUnits(20);
 export const FIRST_CONTRACT_SEASONS = 3;
 
 /**
+ * PROVISIONAL — how long an expiring contract is silently extended for.
+ *
+ * There is no transfer market yet (M6), and a career whose contract lapses
+ * with nothing to replace it would be a dead end rather than a decision. So
+ * the club simply keeps him, on the same terms, and the rollover says so in an
+ * event. M6 replaces this with an actual negotiation; nothing else should come
+ * to depend on it.
+ */
+export const AUTO_RENEWAL_SEASONS = 2;
+
+/**
  * Seasons run on a weekly clock, and the week *is* the round: week 7 of a
  * season is its seventh fixture.
  *

@@ -9,4 +9,4 @@ export const GAME_NAME = 'Crenteball';
 
 export const GAME_VERSION = '0.1.0';
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;

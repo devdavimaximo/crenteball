@@ -122,6 +122,20 @@ const playedMatchSchema = z.object({
   rating: z.number().min(MIN_RATING).max(MAX_RATING),
 });
 
+/** A finished season, as the career history keeps it. */
+const seasonRecordSchema = z.object({
+  season: z.number().int().positive(),
+  leagueId: z.string().min(1),
+  clubId: z.string().min(1),
+  tablePosition: z.number().int().positive(),
+  appearances: goalCount,
+  goals: goalCount,
+  assists: goalCount,
+  // Zero rather than MIN_RATING at the bottom: a season with no appearances
+  // has no average, and recording it as a 1.0 would read as a terrible year.
+  averageRating: z.number().min(0).max(MAX_RATING),
+});
+
 export const gameStateSchema = z.object({
   seed: uint32,
   createdAt: z.string().datetime(),
@@ -130,6 +144,7 @@ export const gameStateSchema = z.object({
   contract: contractSchema,
   finances: z.object({ balance: money }),
   seasonMatches: z.array(playedMatchSchema),
+  history: z.array(seasonRecordSchema),
 });
 
 export type ValidatedGameState = z.infer<typeof gameStateSchema>;

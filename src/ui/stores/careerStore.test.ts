@@ -144,7 +144,13 @@ describe('a save written by an older schema', () => {
 
     // Downgrade the envelope in place: strip back to the v1 shape and claim
     // v1, which is what a real pre-migration record looks like from outside.
-    const { player, contract: _contract, seasonMatches: _seasonMatches, ...rest } = current;
+    const {
+      player,
+      contract: _contract,
+      seasonMatches: _seasonMatches,
+      history: _history,
+      ...rest
+    } = current;
     const { appearance: _appearance, condition, ...playerRest } = player;
     const { form: _form, ...conditionRest } = condition;
     await db.saves.put({

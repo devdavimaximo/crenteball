@@ -22,8 +22,14 @@ import type { GameState } from '@/engine/domain/state';
 
 import { seasonRounds } from './playerSeason';
 
+/** Shared with the season rollover: the same wage, paid for a different week. */
+export interface WagePaidEvent {
+  readonly kind: 'wage-paid';
+  readonly amount: Money;
+}
+
 export type WeekEvent =
-  | { readonly kind: 'wage-paid'; readonly amount: Money }
+  | WagePaidEvent
   | { readonly kind: 'energy-recovered'; readonly from: number; readonly to: number }
   /** The last round has been played; only a season rollover can move time now. */
   | { readonly kind: 'season-ended'; readonly season: number };

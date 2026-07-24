@@ -78,7 +78,20 @@ function migrateV2ToV3(state: unknown): unknown {
   return { ...(state as object), seasonMatches: [] };
 }
 
+/**
+ * v3 → v4: a career keeps a record of the seasons it has finished.
+ *
+ * Empty for every existing save, and there is nothing to reconstruct: before
+ * v4 no season could be turned over at all, so no save can hold a season that
+ * ended. A v3 career mid-season keeps its `seasonMatches` untouched and will
+ * archive them itself when it reaches the final round.
+ */
+function migrateV3ToV4(state: unknown): unknown {
+  return { ...(state as object), history: [] };
+}
+
 export const MIGRATIONS: readonly Migration[] = [
   { from: 1, migrate: migrateV1ToV2 },
   { from: 2, migrate: migrateV2ToV3 },
+  { from: 3, migrate: migrateV3ToV4 },
 ];

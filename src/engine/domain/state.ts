@@ -120,6 +120,30 @@ export interface PlayedMatch {
   readonly rating: number;
 }
 
+/**
+ * A season, once it is over.
+ *
+ * The one thing in the save that is written to be kept rather than to be used:
+ * this is the sticker album (design pillar 5), and it is also why the save
+ * does not grow without bound — a finished season collapses from 38 matches
+ * into eight numbers.
+ *
+ * `tablePosition` is a snapshot because it stops being derivable the moment
+ * `seasonMatches` is cleared: the world around him can always be regenerated
+ * from the seed, but the matches he decided on the pitch cannot, and a table
+ * rebuilt without them would place his club where it never finished.
+ */
+export interface SeasonRecord {
+  readonly season: number;
+  readonly leagueId: string;
+  readonly clubId: string;
+  readonly tablePosition: number;
+  readonly appearances: number;
+  readonly goals: number;
+  readonly assists: number;
+  readonly averageRating: number;
+}
+
 export interface GameState {
   /** Seeds every random decision. Stored so a career is reproducible. */
   readonly seed: Seed;
@@ -131,6 +155,8 @@ export interface GameState {
   readonly finances: Finances;
   /** The current season only, ordered by round. Cleared when a season turns. */
   readonly seasonMatches: readonly PlayedMatch[];
+  /** Every season he has finished, oldest first. */
+  readonly history: readonly SeasonRecord[];
 }
 
 export interface NewCareer {
@@ -178,5 +204,6 @@ export function createInitialState(career: NewCareer): GameState {
     contract: career.contract,
     finances: { balance: STARTING_BALANCE },
     seasonMatches: [],
+    history: [],
   };
 }
