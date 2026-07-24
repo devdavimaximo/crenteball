@@ -20,6 +20,7 @@ import type { GameState, PlayedMatch, Position } from '@/engine/domain/state';
 import { seedFromString } from '@/engine/rng';
 import type { LoadError } from '@/engine/save/load';
 import { firstClubRngFor, startCareer } from '@/engine/systems/career';
+import { settleMatchday } from '@/engine/systems/condition';
 import { recordMatch } from '@/engine/systems/playerSeason';
 import { advanceSeason } from '@/engine/systems/seasonRollover';
 import { advanceWeek } from '@/engine/systems/week';
@@ -133,7 +134,10 @@ export const useCareerStore = create<CareerStore>((set, get) => ({
   async playedMatch(played) {
     const current = get().state;
     if (!current) return;
-    await get().save(recordMatch(current, played));
+    // Record what happened, then settle what it did to him — one write, so the
+    // save can never hold the match without its consequences.
+    const recorded = recordMatch(current, played);
+    await get().save(settleMatchday(recorded, played).state);
   },
 
   async advanceWeek() {

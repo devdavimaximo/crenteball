@@ -46,13 +46,54 @@ export const CONDITION_MAX = 100;
 /**
  * Energy a week of ordinary life gives back.
  *
- * A flat rate rather than a curve: at this point nothing spends energy yet
- * (matches cost it from M4.5, training from M4.6), and a recovery model tuned
- * against no expenditure would be tuned against nothing. What it does fix is
- * the shape — four empty weeks bring a spent player back to full, so a bad run
- * is recoverable without being free.
+ * Deliberately smaller than a match costs: playing every week draws the tank
+ * down faster than resting fills it, so a run of fixtures without rest is felt.
+ * Training (M4.6) will pull from the same tank, and a season of both is meant
+ * to force a choice — the exact numbers are the M4.9 balance pass's to settle.
  */
 export const WEEKLY_ENERGY_RECOVERY = 25;
+
+/**
+ * Energy a match costs.
+ *
+ * A flat cost this slice: what a match takes out of a player scaling with his
+ * position, the opponent or how hard the game was is a fatigue curve, and
+ * there is nothing yet — no training — competing for the same energy to
+ * calibrate it against. The shape that matters now is only that a match costs
+ * more than a week restores.
+ */
+export const MATCH_ENERGY_COST = 35;
+
+/**
+ * How a result moves morale.
+ *
+ * Morale answers to results, and these are its steps: a win lifts, a draw
+ * barely stirs it, a defeat dips it. Moderate and symmetric on purpose — it
+ * must never crater, and the next win must always be able to bring it back
+ * (the spirit of section 1.2, applied to morale rather than faith). The bounds
+ * are CONDITION_MIN/MAX, so it can neither overflow nor fall through the floor.
+ */
+export const MORALE_WIN = 12;
+export const MORALE_DRAW = 2;
+export const MORALE_LOSS = 10;
+
+/**
+ * How quickly form follows performance.
+ *
+ * Form is the short memory of recent games, so a rating pulls it part of the
+ * way toward where that game says it should sit, not all of it. At 0.4 a good
+ * run takes a few matches to settle in, and one bad night does not erase it.
+ */
+export const FORM_INERTIA = 0.4;
+
+/**
+ * The rating that leaves form where it is.
+ *
+ * A 6.0 is an anonymous afternoon (see BASE_RATING) — it should neither build
+ * nor break form. Ratings above it pull form up, below it pull down, and the
+ * span from here to the rating extremes is what maps onto the 0..100 range.
+ */
+export const FORM_NEUTRAL_RATING = 6;
 
 /** A first professional contract does not make anyone rich. */
 export const STARTING_BALANCE = fromUnits(500);

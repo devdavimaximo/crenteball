@@ -32,6 +32,23 @@ function Fact({ label, value }: FactProps) {
   );
 }
 
+/** A 0..100 condition stat, as a labelled bar — energy, morale, form. */
+function Meter({ label, value }: { readonly label: string; readonly value: number }) {
+  const tone = value > 66 ? 'bg-relva-500' : value > 33 ? 'bg-amber-500' : 'bg-red-500';
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-baseline justify-between">
+        <span className="eyebrow text-[0.55rem] text-white/40">{label}</span>
+        <span className="numeric text-xs font-bold text-white/70">{Math.round(value)}</span>
+      </div>
+      <div className="h-1 overflow-hidden rounded-full bg-white/12">
+        <div className={`h-full rounded-full ${tone}`} style={{ width: `${String(value)}%` }} />
+      </div>
+    </div>
+  );
+}
+
 /** What this week asks of him: play it, move past it, or close the season. */
 function Week({ state }: { state: GameState }) {
   const advanceWeek = useCareerStore((store) => store.advanceWeek);
@@ -133,6 +150,12 @@ export function CareerHome({ state }: { state: GameState }) {
         </div>
 
         <AthletePortrait appearance={state.player.appearance} kit={kit} size={220} />
+
+        <div className="grid w-full grid-cols-3 gap-4 rounded-panel bg-white/3 px-4 py-4 ring-1 ring-white/10">
+          <Meter label={t('career.energy')} value={state.player.condition.energy} />
+          <Meter label={t('career.morale')} value={state.player.condition.morale} />
+          <Meter label={t('career.form')} value={state.player.condition.form} />
+        </div>
 
         <dl className="grid w-full grid-cols-2 gap-px overflow-hidden rounded-panel bg-white/10 ring-1 ring-white/10">
           <Fact label={t('career.wage')} value={formatMoney(state.contract.weeklyWage)} />
