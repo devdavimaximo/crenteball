@@ -10,6 +10,21 @@ import { POINTS_FOR_DRAW, POINTS_FOR_LOSS, POINTS_FOR_WIN } from '@/engine/balan
 
 import type { MatchResult } from './match';
 
+/**
+ * All a standings table needs from a match: who played and how it ended.
+ *
+ * Narrower than `MatchResult` on purpose. The player's own matches carry no
+ * scorer list — his teammates' goals are planned as minutes, not as people —
+ * so demanding `goals` here would force them to be faked just to be counted.
+ * `MatchResult` satisfies this shape as it is.
+ */
+export interface TableEntry {
+  readonly homeClubId: string;
+  readonly awayClubId: string;
+  readonly homeGoals: number;
+  readonly awayGoals: number;
+}
+
 export interface TableRow {
   /** 1-based, assigned after sorting. */
   readonly position: number;
@@ -59,7 +74,7 @@ function pointsOf(tally: Tally): number {
  * final `clubId` comparison guarantees a stable order regardless.
  */
 function headToHead(
-  results: readonly MatchResult[],
+  results: readonly TableEntry[],
   a: string,
   b: string,
 ): { aPoints: number; bPoints: number; aGoalDifference: number } {
@@ -99,7 +114,7 @@ function headToHead(
  * table that grows a row each round would be worse than useless in preseason.
  */
 export function buildTable(
-  results: readonly MatchResult[],
+  results: readonly TableEntry[],
   clubIds: readonly string[],
 ): TableRow[] {
   const tallies = new Map<string, Tally>(clubIds.map((id) => [id, emptyTally(id)]));

@@ -29,6 +29,23 @@ export interface SeasonResult {
   readonly scorers: readonly ScorerRow[];
 }
 
+/**
+ * The league's club ids, in content order.
+ *
+ * Exported because `generateCalendar` shuffles what it is handed: feeding it
+ * the same ids in a different order yields a different season. Everything that
+ * derives a calendar goes through here, so the player's fixture list and the
+ * league table can never be built from two different schedules.
+ */
+export function leagueClubIds(league: LeagueData): string[] {
+  return league.clubs.map((club) => club.id);
+}
+
+/** A season's fixture list, without simulating a single match. */
+export function seasonCalendar(league: LeagueData, seed: Seed, season: number): Calendar {
+  return generateCalendar(leagueClubIds(league), calendarRngFor(seed, season, league.id));
+}
+
 /** Builds every club's squad for a season. */
 export function buildTeams(league: LeagueData, names: NamePool, seed: Seed, season: number) {
   return league.clubs.map((data) => {
@@ -51,9 +68,8 @@ export function simulateSeason(
 ): SeasonResult {
   const teams = buildTeams(league, names, seed, season);
   const byId = new Map(teams.map((entry) => [entry.club.id, entry.team]));
-  const clubIds = teams.map((entry) => entry.club.id);
 
-  const calendar = generateCalendar(clubIds, calendarRngFor(seed, season, league.id));
+  const calendar = seasonCalendar(league, seed, season);
 
   const results = calendar.map((fixture) => {
     const home = byId.get(fixture.homeClubId);
@@ -69,7 +85,7 @@ export function simulateSeason(
     leagueId: league.id,
     calendar,
     results,
-    table: buildTable(results, clubIds),
+    table: buildTable(results, leagueClubIds(league)),
     scorers: topScorers(results),
   };
 }

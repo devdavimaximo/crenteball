@@ -26,7 +26,7 @@ const CONTRACT: Contract = {
 
 describe('loadSave — the current fixture (regression guard)', () => {
   it('loads today, unmigrated', () => {
-    const result = loadSave(readFixture('v2-fresh-career'));
+    const result = loadSave(readFixture('v3-fresh-career'));
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.migrated).toBe(false);
   });
@@ -44,9 +44,28 @@ describe('loadSave — the current fixture (regression guard)', () => {
       createdAt: '2026-07-24T12:00:00.000Z',
     });
 
-    const result = loadSave(readFixture('v2-fresh-career'));
+    const result = loadSave(readFixture('v3-fresh-career'));
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.state).toEqual(expected);
+  });
+});
+
+describe('loadSave — a v2 save from an older build', () => {
+  it('still loads, migrated forward', () => {
+    const result = loadSave(readFixture('v2-fresh-career'));
+    expect(result.ok, result.ok ? '' : JSON.stringify(result.error)).toBe(true);
+    if (result.ok) expect(result.migrated).toBe(true);
+  });
+
+  it('opens on a season with nothing played yet', () => {
+    const result = loadSave(readFixture('v2-fresh-career'));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.state.seasonMatches).toEqual([]);
+    // Everything v2 already knew is untouched by the new field.
+    expect(result.state.contract).toEqual(CONTRACT);
+    expect(result.state.player.condition.form).toBe(50);
   });
 });
 
@@ -78,6 +97,12 @@ describe('loadSave — a v1 save from an older build', () => {
     expect(result.state.contract).toEqual(CONTRACT);
     expect(result.state.player.appearance).toEqual(DEFAULT_APPEARANCE);
     expect(result.state.player.condition.form).toBe(50);
+  });
+
+  it('walks the whole chain, arriving with every field the current schema wants', () => {
+    const result = loadSave(readFixture('v1-fresh-career'));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.state.seasonMatches).toEqual([]);
   });
 });
 

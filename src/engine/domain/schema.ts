@@ -12,6 +12,7 @@
 import { z } from 'zod';
 
 import { DEVOTION_MAX, DEVOTION_MIN } from '@/engine/balance/career';
+import { MAX_RATING, MIN_RATING } from '@/engine/balance/rating';
 
 import {
   BEARD_STYLES,
@@ -104,6 +105,23 @@ const playerSchema = z.object({
   faith: faithSchema,
 });
 
+const goalCount = z.number().int().nonnegative();
+
+/**
+ * A recorded match. Goals are counts rather than percentages, and the rating
+ * is a decimal — the only non-integer the state holds on purpose.
+ */
+const playedMatchSchema = z.object({
+  round: z.number().int().positive(),
+  homeClubId: z.string().min(1),
+  awayClubId: z.string().min(1),
+  homeGoals: goalCount,
+  awayGoals: goalCount,
+  playerGoals: goalCount,
+  playerAssists: goalCount,
+  rating: z.number().min(MIN_RATING).max(MAX_RATING),
+});
+
 export const gameStateSchema = z.object({
   seed: uint32,
   createdAt: z.string().datetime(),
@@ -111,6 +129,7 @@ export const gameStateSchema = z.object({
   player: playerSchema,
   contract: contractSchema,
   finances: z.object({ balance: money }),
+  seasonMatches: z.array(playedMatchSchema),
 });
 
 export type ValidatedGameState = z.infer<typeof gameStateSchema>;

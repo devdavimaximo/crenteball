@@ -8,6 +8,7 @@ import { LIGA_BRASIL } from '@/content';
 import { DEFAULT_APPEARANCE } from '@/engine/domain/appearance';
 import { createAttributes } from '@/engine/domain/attributes';
 import { STARTING_ATTRIBUTE } from '@/engine/balance/career';
+import { SCHEMA_VERSION } from '@/engine/meta';
 import { AUTO_SLOT, db } from '@/persistence/db';
 import { readSave, writeSave } from '@/persistence/saves';
 
@@ -141,9 +142,9 @@ describe('a save written by an older schema', () => {
     const current = store().state;
     if (!current) throw new Error('career was not created');
 
-    // Downgrade the envelope in place: the state is v2-shaped but claims v1,
-    // which is what a real pre-migration record looks like from outside.
-    const { player, contract: _contract, ...rest } = current;
+    // Downgrade the envelope in place: strip back to the v1 shape and claim
+    // v1, which is what a real pre-migration record looks like from outside.
+    const { player, contract: _contract, seasonMatches: _seasonMatches, ...rest } = current;
     const { appearance: _appearance, condition, ...playerRest } = player;
     const { form: _form, ...conditionRest } = condition;
     await db.saves.put({
@@ -159,7 +160,7 @@ describe('a save written by an older schema', () => {
     expect(store().status).toBe('ready');
 
     const record = await db.saves.get(AUTO_SLOT);
-    expect(record?.envelope.schemaVersion).toBe(2);
+    expect(record?.envelope.schemaVersion).toBe(SCHEMA_VERSION);
   });
 });
 

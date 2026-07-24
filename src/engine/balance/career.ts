@@ -65,6 +65,13 @@ export const FIRST_WAGE_PER_REPUTATION = fromUnits(20);
 /** Seasons a first contract runs for, counting the one it is signed in. */
 export const FIRST_CONTRACT_SEASONS = 3;
 
-/** Seasons run on a weekly clock; week 1 is preseason. */
+/**
+ * Seasons run on a weekly clock, and the week *is* the round: week 7 of a
+ * season is its seventh fixture.
+ *
+ * Two fields that can disagree is a bug waiting to happen, so there is no
+ * stored round and no preseason week. The day a season needs a midwinter break,
+ * the mapping becomes a function here — never a second field in the save.
+ */
 export const FIRST_SEASON = 1;
 export const FIRST_WEEK = 1;

@@ -66,4 +66,19 @@ function migrateV1ToV2(state: unknown): unknown {
   };
 }
 
-export const MIGRATIONS: readonly Migration[] = [{ from: 1, migrate: migrateV1ToV2 }];
+/**
+ * v2 → v3: a season now remembers the matches the player's club actually
+ * played, because those are the only ones the world cannot re-derive.
+ *
+ * Every v2 career starts that list empty, and this is not an approximation: in
+ * v2 the interactive match was still a standalone prototype, wired to nothing,
+ * so no v2 save can contain a match that was ever played for real.
+ */
+function migrateV2ToV3(state: unknown): unknown {
+  return { ...(state as object), seasonMatches: [] };
+}
+
+export const MIGRATIONS: readonly Migration[] = [
+  { from: 1, migrate: migrateV1ToV2 },
+  { from: 2, migrate: migrateV2ToV3 },
+];

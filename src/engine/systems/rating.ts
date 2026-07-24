@@ -60,7 +60,14 @@ export function shotContribution(shot: RatedShot): number {
   }
 }
 
-function round(value: number): number {
+/**
+ * Rounds to the precision ratings are shown at.
+ *
+ * Exported so a season average is rounded the same way a single match is —
+ * two roundings that drift apart put two different numbers on two screens for
+ * the same performance.
+ */
+export function roundRating(value: number): number {
   const factor = 10 ** RATING_DECIMALS;
   return Math.round(value * factor) / factor;
 }
@@ -69,7 +76,7 @@ export function matchPerformance(shots: readonly RatedShot[]): MatchPerformance 
   const raw = shots.reduce((total, shot) => total + shotContribution(shot), BASE_RATING);
 
   return {
-    rating: round(Math.min(MAX_RATING, Math.max(MIN_RATING, raw))),
+    rating: roundRating(Math.min(MAX_RATING, Math.max(MIN_RATING, raw))),
     goals: shots.filter((shot) => shot.outcome === 'goal').length,
     shots: shots.length,
     shotsOnTarget: shots.filter(

@@ -96,6 +96,30 @@ export interface Finances {
   readonly balance: Money;
 }
 
+/**
+ * A match the player's club actually played.
+ *
+ * The one thing about a season that is *not* derivable from (seed, season):
+ * every other club's fixture is resolved statistically and regenerated on
+ * demand, but his was decided on the pitch and would be lost forever if it
+ * were not written down. So this is all the save keeps of a season — enough to
+ * override the derived table and to sum his own numbers, and nothing more.
+ *
+ * `round` is the week it was played in; the two are the same unit by design,
+ * so they can never disagree.
+ */
+export interface PlayedMatch {
+  readonly round: number;
+  readonly homeClubId: string;
+  readonly awayClubId: string;
+  readonly homeGoals: number;
+  readonly awayGoals: number;
+  readonly playerGoals: number;
+  readonly playerAssists: number;
+  /** As `matchPerformance` produced it: 1..10, one decimal. */
+  readonly rating: number;
+}
+
 export interface GameState {
   /** Seeds every random decision. Stored so a career is reproducible. */
   readonly seed: Seed;
@@ -105,6 +129,8 @@ export interface GameState {
   readonly player: Player;
   readonly contract: Contract;
   readonly finances: Finances;
+  /** The current season only, ordered by round. Cleared when a season turns. */
+  readonly seasonMatches: readonly PlayedMatch[];
 }
 
 export interface NewCareer {
@@ -151,5 +177,6 @@ export function createInitialState(career: NewCareer): GameState {
     },
     contract: career.contract,
     finances: { balance: STARTING_BALANCE },
+    seasonMatches: [],
   };
 }
