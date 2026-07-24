@@ -39,6 +39,21 @@ export const STARTING_DEVOTION = 40;
 export const DEVOTION_MIN = 0;
 export const DEVOTION_MAX = 100;
 
+/** Energy, morale and form are percentages, and none of them leaves this range. */
+export const CONDITION_MIN = 0;
+export const CONDITION_MAX = 100;
+
+/**
+ * Energy a week of ordinary life gives back.
+ *
+ * A flat rate rather than a curve: at this point nothing spends energy yet
+ * (matches cost it from M4.5, training from M4.6), and a recovery model tuned
+ * against no expenditure would be tuned against nothing. What it does fix is
+ * the shape — four empty weeks bring a spent player back to full, so a bad run
+ * is recoverable without being free.
+ */
+export const WEEKLY_ENERGY_RECOVERY = 25;
+
 /** A first professional contract does not make anyone rich. */
 export const STARTING_BALANCE = fromUnits(500);
 
