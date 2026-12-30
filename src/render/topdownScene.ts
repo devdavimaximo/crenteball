@@ -10,6 +10,8 @@ import type { Appearance } from '@/engine/domain/appearance';
 import type { Point } from '@/engine/domain/pitch';
 import type { ActionKind } from '@/engine/sim/action';
 
+import type { FigureAction } from './stage/poses';
+
 export interface Kit {
   readonly primary: string;
   readonly secondary: string;
@@ -25,6 +27,8 @@ export interface Figure {
   readonly height?: number;
   /** A pitch point the figure looks towards, so he is not always facing away. */
   readonly face?: Point;
+  /** What he is doing. The 2D renderer ignores it; the 3D one animates it. */
+  readonly action?: FigureAction;
 }
 
 /** The aim, while the player is pulling back the slingshot. */

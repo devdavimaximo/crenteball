@@ -7,7 +7,7 @@ import type { ActionResult, PlayerSkills } from '@/engine/sim/action';
 import { generateMatchMoment } from '@/engine/sim/spatialMoment';
 import type { KeyMomentType, MatchMoment } from '@/engine/sim/spatialMoment';
 import { buildScene } from '@/render/buildScene';
-import { topDownCamera } from '@/render/topdown';
+import { dragOnPitch, topDownCamera } from '@/render/topdown';
 import { sampleActionAnimation } from '@/render/topdownAnimation';
 import type { AimIndicator } from '@/render/topdownScene';
 import { t } from '@/ui/i18n';
@@ -78,7 +78,7 @@ export function TopDownPlay() {
   const cameraFor = () => {
     const el = containerRef.current;
     const rect = el?.getBoundingClientRect() ?? { width: 390, height: 780 };
-    return topDownCamera(moment.ball, { width: rect.width, height: rect.height });
+    return dragOnPitch(topDownCamera(moment.ball, { width: rect.width, height: rect.height }));
   };
 
   const config = defaultSlingConfig(containerRef.current?.clientHeight ?? 780);

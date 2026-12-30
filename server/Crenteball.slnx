@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Crenteball.Domain/Crenteball.Domain.csproj" />
+    <Project Path="src/Crenteball.Application/Crenteball.Application.csproj" />
+    <Project Path="src/Crenteball.Infrastructure/Crenteball.Infrastructure.csproj" />
+    <Project Path="src/Crenteball.Api/Crenteball.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Crenteball.UnitTests/Crenteball.UnitTests.csproj" />
+    <Project Path="tests/Crenteball.Api.Tests/Crenteball.Api.Tests.csproj" />
+  </Folder>
+</Solution>

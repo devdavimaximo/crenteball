@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { topDownCamera } from '@/render/topdown';
+import { dragOnPitch, topDownCamera } from '@/render/topdown';
 import type { Viewport } from '@/render/topdown';
 
 import { defaultSlingConfig, previewSling, readSling } from './slingControl';
 import type { ScreenPoint } from './slingControl';
 
 const PHONE: Viewport = { width: 390, height: 780 };
-const CAM = topDownCamera({ x: 0, y: 16 }, PHONE);
+const CAM = dragOnPitch(topDownCamera({ x: 0, y: 16 }, PHONE));
 const CONFIG = defaultSlingConfig(PHONE.height);
 
 const at = (x: number, y: number): ScreenPoint => ({ x, y });

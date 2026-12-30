@@ -15,16 +15,18 @@ Roda offline, instala como app no celular, cabe num link.
 | `npm run lint`       | ESLint, incluindo a fronteira de camadas |
 | `npm run typecheck`  | TypeScript                               |
 | `npm run build`      | Build de produção estático               |
+| `npm run play:match` | Joga uma partida e fotografa a tela      |
 
 ## Estrutura
 
 ```
 src/
   engine/       o jogo — TS puro, zero deps, testável e simulável
-  render/       Canvas 2D: campo e sprite em camadas do atleta
+  render/       a partida: estádio 3D (three.js) e campo 2D de reserva (PixiJS)
   ui/           React: telas, HUD, menus, i18n
   content/      JSON do mundo (ligas, clubes, nomes) validado por Zod
   persistence/  IndexedDB, saves versionados, export/import
+server/         API opcional em ASP.NET Core: contas e saves na nuvem
 ```
 
 A dependência só aponta para dentro: `ui/` e `render/` conhecem `engine/`, mas `engine/` não

@@ -101,6 +101,19 @@ export function unprojectGround(sx: number, sy: number, cam: TopDownCamera): Poi
   };
 }
 
+/**
+ * Lays a drag across the screen on the grass, as a unit direction: the depth
+ * axis is squashed on screen, so it is stretched back out here.
+ */
+export function dragOnPitch(cam: TopDownCamera): (dxPx: number, dyPx: number) => Point {
+  return (dxPx, dyPx) => {
+    const x = dxPx;
+    const y = dyPx / cam.depthScale;
+    const length = Math.hypot(x, y) || 1;
+    return { x: x / length, y: y / length };
+  };
+}
+
 /** How tall, in screen pixels, a thing of `metres` height stands at this zoom. */
 export function heightPx(metres: number, cam: TopDownCamera): number {
   return metres * cam.scale * cam.heightScale;

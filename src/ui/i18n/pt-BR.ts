@@ -10,6 +10,8 @@ export const ptBR = {
 
   'hud.energy': 'Energia',
   'hud.rating': 'Nota da partida',
+  'hud.soundOn': 'Ligar o som',
+  'hud.soundOff': 'Desligar o som',
   'hud.exit': 'Sair da partida',
 
   'match.kickoff': 'Começa o jogo',
@@ -31,12 +33,15 @@ export const ptBR = {
   'match.moment.shot': 'Chance de finalizar',
   'match.moment.header': 'Cabeceio na área',
   'match.moment.through-ball': 'Passe decisivo',
+  'match.moment.cross': 'Hora de cruzar',
   'match.moment.dribble': 'Drible pra cima',
   'match.moment.free-kick': 'Falta perigosa',
   'match.moment.penalty': 'Pênalti!',
   'match.moment.tackle': 'Desarme decisivo',
   'match.moment.save': 'Defesa!',
 
+  'match.enteringPitch': 'Entrando em campo',
+  'match.board.motto': 'FÉ · FOCO · FUTEBOL',
   'match.pull': 'Puxe para trás e solte',
   'match.outcome.pass': 'Bom passe!',
   'match.outcome.passFail': 'Interceptado',

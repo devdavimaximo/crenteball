@@ -5,12 +5,12 @@
  * way, harder the further you pulled — a catapult, the New Star Soccer feel.
  * A live arrow shows where it will go while you drag.
  *
- * Pure: screen points and a camera in, a pitch-space aim out. Turning the pull
+ * Pure: screen points and a way to lay a drag on the grass in, a pitch-space aim out. Turning the pull
  * into a launch direction is the part that decides whether the control feels
  * right, so it is the part that must be testable without a device.
  */
 import type { Point } from '@/engine/domain/pitch';
-import type { TopDownCamera } from '@/render/topdown';
+import type { DragProjector } from '@/ui/match/pitch';
 
 export interface ScreenPoint {
   readonly x: number;
@@ -47,25 +47,20 @@ export function defaultSlingConfig(viewportHeight: number): SlingConfig {
  * The launch direction and power for a pull from `start` to `current`.
  *
  * The pull is measured in screen pixels for a consistent feel at any zoom,
- * then turned into a pitch direction — undoing the camera's depth compression,
- * so a straight-up pull launches straight up the pitch — and negated, because
- * the ball goes away from the pull.
+ * then laid on the pitch by whichever camera is looking — so a straight pull
+ * launches straight on screen — and negated, because the ball goes away from
+ * the pull.
  */
 function launch(
   start: ScreenPoint,
   current: ScreenPoint,
-  cam: TopDownCamera,
+  project: DragProjector,
 ): { dir: Point; dragPx: number } {
   const dxPx = current.x - start.x;
   const dyPx = current.y - start.y;
   const dragPx = Math.hypot(dxPx, dyPx);
 
-  // Screen drag -> pitch drag (depth axis is squashed) -> negate for the pull.
-  const pitchDx = -dxPx / cam.scale;
-  const pitchDy = -dyPx / (cam.scale * cam.depthScale);
-  const len = Math.hypot(pitchDx, pitchDy) || 1;
-
-  return { dir: { x: pitchDx / len, y: pitchDy / len }, dragPx };
+  return { dir: project(-dxPx, -dyPx), dragPx };
 }
 
 /**
@@ -75,10 +70,10 @@ function launch(
 export function readSling(
   start: ScreenPoint,
   current: ScreenPoint,
-  cam: TopDownCamera,
+  project: DragProjector,
   config: SlingConfig,
 ): SlingReading | null {
-  const { dir, dragPx } = launch(start, current, cam);
+  const { dir, dragPx } = launch(start, current, project);
   if (dragPx < config.minDragPx) return null;
 
   return { dir, power: powerFor(dragPx, config), dragPx };
@@ -91,10 +86,10 @@ export function readSling(
 export function previewSling(
   start: ScreenPoint,
   current: ScreenPoint,
-  cam: TopDownCamera,
+  project: DragProjector,
   config: SlingConfig,
 ): SlingReading {
-  const { dir, dragPx } = launch(start, current, cam);
+  const { dir, dragPx } = launch(start, current, project);
   return { dir, power: powerFor(dragPx, config), dragPx };
 }
 

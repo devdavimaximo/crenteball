@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 
 import { GAME_NAME, GAME_VERSION } from '@/engine/meta';
 import { ServiceWorkerPrompt } from '@/ui/components/ServiceWorkerPrompt';
@@ -6,9 +6,18 @@ import { t } from '@/ui/i18n';
 import { CareerHome } from '@/ui/screens/CareerHome';
 import { CreateAthlete } from '@/ui/screens/CreateAthlete';
 import { TopDownMatch } from '@/ui/screens/TopDownMatch';
-import { TopDownPlay } from '@/ui/screens/TopDownPlay';
-import { TopDownPreview } from '@/ui/screens/TopDownPreview';
 import { useCareerStore } from '@/ui/stores/careerStore';
+
+// Renderers are heavy, so they only download when a screen asks for one.
+const TopDownPlay = lazy(() =>
+  import('@/ui/screens/TopDownPlay').then((module) => ({ default: module.TopDownPlay })),
+);
+const TopDownPreview = lazy(() =>
+  import('@/ui/screens/TopDownPreview').then((module) => ({ default: module.TopDownPreview })),
+);
+const StagePreview = lazy(() =>
+  import('@/ui/screens/StagePreview').then((module) => ({ default: module.StagePreview })),
+);
 
 /**
  * Hash-based switching, deliberately primitive. A router earns its place when
@@ -98,7 +107,8 @@ function CareerScreen({ hash }: { hash: string }) {
 
   // The match is part of the career now, not a screen of its own: it needs a
   // loaded save, so it can only be reached through the same gate.
-  if (hash === '#partida' || hash === '#match') return <TopDownMatch state={state} />;
+  // `#partida&2d` forces the flat pitch.
+  if (hash.startsWith('#partida') || hash === '#match') return <TopDownMatch state={state} />;
 
   return <CareerHome state={state} />;
 }
@@ -106,6 +116,7 @@ function CareerScreen({ hash }: { hash: string }) {
 function Screen({ hash }: { hash: string }) {
   if (hash.startsWith('#treino') || hash.startsWith('#jogar')) return <TopDownPlay />;
   if (hash.startsWith('#topdown')) return <TopDownPreview />;
+  if (hash.startsWith('#stage')) return <StagePreview />;
 
   return <CareerScreen hash={hash} />;
 }
@@ -122,7 +133,9 @@ export function App() {
 
   return (
     <div className="h-full bg-noite-900">
-      <Screen hash={hash} />
+      <Suspense fallback={null}>
+        <Screen hash={hash} />
+      </Suspense>
       {/* Always mounted: an update prompt that only appears on the splash
           would never be seen by someone who opens straight into a match. */}
       <ServiceWorkerPrompt />

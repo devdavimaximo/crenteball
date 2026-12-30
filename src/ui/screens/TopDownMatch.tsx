@@ -10,17 +10,21 @@ import { actionRngFor, matchdayResult, prepareMatchday } from '@/engine/systems/
 import { MATCH_MINUTES, finalScore, pressureFor, scoreAt } from '@/engine/systems/playerMatch';
 import { matchPerformance } from '@/engine/systems/rating';
 import type { RatedShot } from '@/engine/systems/rating';
+import { GAME_NAME } from '@/engine/meta';
 import { buildScene } from '@/render/buildScene';
-import { topDownCamera } from '@/render/topdown';
-import { sampleActionAnimation } from '@/render/topdownAnimation';
+import { ambienceFor } from '@/render/stage/ambience';
+import type { ActionAnimationSpec } from '@/render/topdownAnimation';
 import type { AimIndicator } from '@/render/topdownScene';
 import { t } from '@/ui/i18n';
 import type { TranslationKey } from '@/ui/i18n';
 import { animationSpecFor } from '@/ui/match/animationSpec';
-import { MatchHud } from '@/ui/match/MatchHud';
+import { matchKits } from '@/ui/match/kits';
+import { MatchHud, MuteButton } from '@/ui/match/MatchHud';
+import { MatchPitch } from '@/ui/match/MatchPitch';
+import type { DragProjector } from '@/ui/match/pitch';
 import { defaultSlingConfig, previewSling, readSling } from '@/ui/match/slingControl';
 import type { ScreenPoint } from '@/ui/match/slingControl';
-import { useTopDownRenderer } from '@/ui/match/useTopDownRenderer';
+import { useStadiumSound } from '@/ui/match/useStadiumSound';
 import { useCareerStore } from '@/ui/stores/careerStore';
 
 /**
@@ -36,8 +40,6 @@ import { useCareerStore } from '@/ui/stores/careerStore';
  * twenty-one players score — so the scoreline is never rigged around his
  * performance.
  */
-
-const KEEPER_KIT = { primary: '#f0b429', secondary: '#7a5a12' };
 
 /** A club that is not in the content file cannot be rendered; nor can it be reached. */
 function kitOf(club: ClubData | undefined, fallback: { primary: string; secondary: string }) {
@@ -108,13 +110,30 @@ function Fixture({
   const own = findClub(LIGA_BRASIL, matchday.clubId);
   const opponent = findClub(LIGA_BRASIL, matchday.opponentClubId);
 
-  const kits = useMemo(
-    () => ({
-      player: kitOf(own, { primary: '#1b2438', secondary: '#7ddba4' }),
-      opponent: kitOf(opponent, { primary: '#1c2431', secondary: '#39445a' }),
-      keeper: KEEPER_KIT,
-    }),
-    [own, opponent],
+  const { isHome } = matchday;
+  const { kits, home, away } = useMemo(() => {
+    const ownKit = kitOf(own, { primary: '#1b2438', secondary: '#7ddba4' });
+    const theirKit = kitOf(opponent, { primary: '#1c2431', secondary: '#39445a' });
+    const worn = isHome ? matchKits(ownKit, theirKit) : matchKits(theirKit, ownKit);
+    return {
+      home: worn.home,
+      away: worn.away,
+      kits: {
+        player: isHome ? worn.home : worn.away,
+        opponent: isHome ? worn.away : worn.home,
+        keeper: worn.keeper,
+      },
+    };
+  }, [own, opponent, isHome]);
+
+  const ambience = useMemo(
+    () => ambienceFor(createRng(deriveSeed(state.seed, 'ambience', state.clock.season, matchday.round))),
+    [state.seed, state.clock.season, matchday.round],
+  );
+  const { soundRef, muted, toggleMuted } = useStadiumSound(ambience.rain);
+  const boards = useMemo(
+    () => [GAME_NAME, t('match.board.motto'), own?.name ?? GAME_NAME, LIGA_BRASIL.name].map((s) => s.toUpperCase()),
+    [own],
   );
 
   const [index, setIndex] = useState(0);
@@ -126,8 +145,9 @@ function Fixture({
   const [aim, setAim] = useState<AimIndicator | null>(null);
 
   const dragStart = useRef<ScreenPoint | null>(null);
-  const animating = useRef(false);
-  const frameRef = useRef<number | null>(null);
+  const [play, setPlay] = useState<ActionAnimationSpec | null>(null);
+  const pitchRef = useRef<HTMLDivElement>(null);
+  const projector = useRef<DragProjector | null>(null);
   const recorded = useRef(false);
 
   const moment = plan.moments[Math.min(index, plan.moments.length - 1)]!;
@@ -148,27 +168,15 @@ function Fixture({
     [moment, index, phase, aim, kits, state.player.appearance, state.seed, matchday.round],
   );
 
-  const { containerRef, renderImperative } = useTopDownRenderer(scene);
-
-  useEffect(
-    () => () => {
-      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-    },
-    [],
-  );
-
-  const cameraFor = () => {
-    const rect = containerRef.current?.getBoundingClientRect() ?? { width: 390, height: 780 };
-    return topDownCamera(moment.ball, { width: rect.width, height: rect.height });
-  };
-  const config = defaultSlingConfig(containerRef.current?.clientHeight ?? 780);
+  const slingConfig = () => defaultSlingConfig(pitchRef.current?.clientHeight ?? 780);
   const localPoint = (e: React.PointerEvent): ScreenPoint => {
-    const rect = containerRef.current?.getBoundingClientRect();
+    const rect = pitchRef.current?.getBoundingClientRect();
     return { x: e.clientX - (rect?.left ?? 0), y: e.clientY - (rect?.top ?? 0) };
   };
 
   const advance = () => {
     setResult(null);
+    setPlay(null);
     if (index + 1 >= plan.moments.length) {
       setPhase('fulltime');
       return;
@@ -177,49 +185,21 @@ function Fixture({
     setPhase('intro');
   };
 
-  const playAction = (outcome: ActionResult, power: number) => {
-    animating.current = true;
-    const spec = animationSpecFor(moment.ball, outcome, power);
-    const base = buildScene({
-      moment,
-      appearance: state.player.appearance,
-      kits,
-      rng: createRng(deriveSeed(state.seed, 'scene', matchday.round, index)),
-      aim: null,
-    });
-
-    const startedAt = performance.now();
-    const tick = (now: number) => {
-      const frame = sampleActionAnimation(spec, now - startedAt);
-      const focus = {
-        x: moment.ball.x + (frame.ball.x - moment.ball.x) * 0.6,
-        y: moment.ball.y + (frame.ball.y - moment.ball.y) * 0.6,
-      };
-      renderImperative(
-        { ...base, focus, ball: { x: frame.ball.x, y: frame.ball.y }, ballHeight: frame.ball.h },
-        {
-          trail: frame.trail,
-          turf: frame.turf,
-          netImpact: frame.netImpact,
-          shakeX: frame.shakeX,
-          shakeY: frame.shakeY,
-          flash: frame.flash,
-        },
-      );
-      if (frame.done) {
-        animating.current = false;
-        setResult(outcome);
-        setPhase('outcome');
-        return;
-      }
-      frameRef.current = requestAnimationFrame(tick);
-    };
-    frameRef.current = requestAnimationFrame(tick);
+  // The scoreboard waits for the ball: counting the goal on release would give
+  // the ending away before the keeper has even moved.
+  const announce = () => {
+    if (!result) return;
+    const rated = ratedShotFor(result);
+    if (rated) setHistory((h) => [...h, rated]);
+    if (result.goal) setPlayerGoalMinutes((m) => [...m, moment.minute].sort((a, b) => a - b));
+    if (result.goal && !result.scoredByPlayer) setAssists((a) => a + 1);
+    setPhase('outcome');
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (animating.current) return;
+    soundRef.current?.wake();
     if (phase === 'intro') {
+      soundRef.current?.whistle(1);
       setPhase('aiming');
       return;
     }
@@ -227,14 +207,14 @@ function Fixture({
       advance();
       return;
     }
-    if (phase !== 'aiming') return;
+    if (phase !== 'aiming' || play) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     dragStart.current = localPoint(e);
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
-    if (phase !== 'aiming' || !dragStart.current || animating.current) return;
-    const reading = previewSling(dragStart.current, localPoint(e), cameraFor(), config);
+    if (phase !== 'aiming' || !dragStart.current || play || !projector.current) return;
+    const reading = previewSling(dragStart.current, localPoint(e), projector.current, slingConfig());
     const kind = classifyAction(moment, { dir: reading.dir, power: reading.power });
     setAim({ dir: reading.dir, power: reading.power, kind });
   };
@@ -243,9 +223,9 @@ function Fixture({
     const start = dragStart.current;
     dragStart.current = null;
     setAim(null);
-    if (phase !== 'aiming' || !start || animating.current) return;
+    if (phase !== 'aiming' || !start || play || !projector.current) return;
 
-    const reading = readSling(start, localPoint(e), cameraFor(), config);
+    const reading = readSling(start, localPoint(e), projector.current, slingConfig());
     if (!reading) return;
 
     const outcome = resolveAction(
@@ -256,12 +236,8 @@ function Fixture({
       actionRngFor(state, matchday.round, index),
     );
 
-    const rated = ratedShotFor(outcome);
-    if (rated) setHistory((h) => [...h, rated]);
-    if (outcome.goal) setPlayerGoalMinutes((m) => [...m, moment.minute].sort((a, b) => a - b));
-    if (outcome.goal && !outcome.scoredByPlayer) setAssists((a) => a + 1);
-
-    playAction(outcome, reading.power);
+    setResult(outcome);
+    setPlay(animationSpecFor(moment.ball, outcome, reading.power));
   };
 
   const full = finalScore(plan, playerGoalMinutes);
@@ -275,6 +251,7 @@ function Fixture({
   useEffect(() => {
     if (phase !== 'fulltime' || recorded.current) return;
     recorded.current = true;
+    soundRef.current?.whistle(3);
 
     void playedMatch(
       matchdayResult(matchday, {
@@ -283,7 +260,7 @@ function Fixture({
         rating: stats.rating,
       }),
     );
-  }, [phase, playedMatch, matchday, playerGoalMinutes, assists, stats.rating]);
+  }, [phase, playedMatch, matchday, playerGoalMinutes, assists, stats.rating, soundRef]);
 
   const homeShort = matchday.isHome ? own?.shortName : opponent?.shortName;
   const awayShort = matchday.isHome ? opponent?.shortName : own?.shortName;
@@ -291,13 +268,25 @@ function Fixture({
   return (
     <main className="relative h-full touch-none select-none bg-noite-950">
       <div
-        ref={containerRef}
+        ref={pitchRef}
         className="h-full w-full"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-      />
+      >
+        <MatchPitch
+          scene={scene}
+          play={play}
+          onSettled={announce}
+          onCue={(cue) => soundRef.current?.play(cue, isHome ? 1 : 0.3)}
+          projector={projector}
+          ambience={ambience}
+          home={home}
+          away={away}
+          boards={boards}
+        />
+      </div>
 
       <MatchHud
         homeShort={homeShort ?? matchday.clubId}
@@ -323,7 +312,7 @@ function Fixture({
           </div>
         )}
 
-        {phase === 'aiming' && !aim && (
+        {phase === 'aiming' && !aim && !play && (
           <p className="text-sm font-medium text-white/55 drop-shadow">{t('match.pull')}</p>
         )}
 
@@ -340,6 +329,8 @@ function Fixture({
           </>
         )}
       </div>
+
+      <MuteButton muted={muted} onToggle={toggleMuted} />
 
       {phase === 'fulltime' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 bg-noite-950/88 px-8 text-center backdrop-blur-md">
