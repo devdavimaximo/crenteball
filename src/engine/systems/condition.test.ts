@@ -5,6 +5,8 @@ import {
   CONDITION_MAX,
   CONDITION_MIN,
   MATCH_ENERGY_COST,
+  TRAINING_ENERGY_BASE,
+  WEEKLY_ENERGY_RECOVERY,
   MORALE_DRAW,
   MORALE_LOSS,
   MORALE_WIN,
@@ -99,9 +101,9 @@ describe('settleMatchday — energy', () => {
     expect(state.player.condition.energy).toBe(CONDITION_MIN);
   });
 
-  it('costs more than a week of rest gives back, so fixtures are felt', () => {
+  it('can be recovered from in a week, with something left to train on', () => {
     // Guards the tuning intent, not the exact numbers.
-    expect(MATCH_ENERGY_COST).toBeGreaterThan(25);
+    expect(WEEKLY_ENERGY_RECOVERY - MATCH_ENERGY_COST).toBeGreaterThanOrEqual(TRAINING_ENERGY_BASE);
   });
 });
 

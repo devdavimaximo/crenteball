@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import { KEY_MOMENT_TYPES } from '@/engine/balance/keyMoments';
 import type { Point } from '@/engine/domain/pitch';
 import { directionTo } from '@/engine/domain/pitch';
 import { createRng } from '@/engine/rng';
 
-import { classifyAction, resolveAction } from './action';
+import { classifyAction, missedBall, resolveAction } from './action';
 import type { Aim, PlayerSkills } from './action';
+import { generateMatchMoment } from './spatialMoment';
 import type { MatchMoment } from './spatialMoment';
 
 const SEED = 20260721;
@@ -14,9 +16,13 @@ const SKILLS: PlayerSkills = {
   finishing: 60,
   passing: 60,
   dribbling: 55,
+  strength: 50,
   composure: 55,
   keeperRating: 52,
 };
+
+/** A clean strike through the middle of the ball. */
+const CENTRE = { x: 0, y: 0 };
 
 /** A moment with a ball, one teammate wide, and defenders in front of goal. */
 function moment(overrides: Partial<MatchMoment> = {}): MatchMoment {
@@ -71,7 +77,7 @@ describe('classifyAction — the aim decides', () => {
 describe('resolveAction — shots', () => {
   it('produces a shot result when aimed at goal', () => {
     const m = moment();
-    const result = resolveAction(m, aimAt(m.ball, { x: 0, y: 0 }), SKILLS, 0, createRng(SEED));
+    const result = resolveAction(m, aimAt(m.ball, { x: 0, y: 0 }), CENTRE, SKILLS, createRng(SEED));
     expect(result.kind).toBe('shot');
     expect(result.shot).not.toBeNull();
     expect(result.pass).toBeNull();
@@ -83,7 +89,7 @@ describe('resolveAction — shots', () => {
     let goals = 0;
     let playerGoals = 0;
     for (let i = 0; i < 400; i += 1) {
-      const result = resolveAction(m, aimAt(m.ball, { x: 0, y: 0 }), SKILLS, 0, rng);
+      const result = resolveAction(m, aimAt(m.ball, { x: 3, y: 0 }), CENTRE, SKILLS, rng);
       if (result.goal) {
         goals += 1;
         if (result.scoredByPlayer) playerGoals += 1;
@@ -100,8 +106,8 @@ describe('resolveAction — passes', () => {
     const result = resolveAction(
       m,
       aimAt(m.ball, m.teammates[0]!.point),
+      CENTRE,
       SKILLS,
-      0,
       createRng(SEED),
     );
     expect(result.kind).toBe('pass');
@@ -119,7 +125,7 @@ describe('resolveAction — passes', () => {
     const rng = createRng(SEED);
     let assisted = 0;
     for (let i = 0; i < 600; i += 1) {
-      const result = resolveAction(m, aimAt(m.ball, m.teammates[0]!.point), SKILLS, 0, rng);
+      const result = resolveAction(m, aimAt(m.ball, m.teammates[0]!.point), CENTRE, SKILLS, rng);
       if (result.goal) {
         expect(result.scoredByPlayer).toBe(false);
         assisted += 1;
@@ -133,27 +139,58 @@ describe('determinism', () => {
   it('replays the same action identically', () => {
     const m = moment();
     const aim = aimAt(m.ball, { x: 0, y: 0 });
-    expect(resolveAction(m, aim, SKILLS, 0.4, createRng(SEED))).toEqual(
-      resolveAction(m, aim, SKILLS, 0.4, createRng(SEED)),
+    expect(resolveAction(m, aim, CENTRE, SKILLS, createRng(SEED))).toEqual(
+      resolveAction(m, aim, CENTRE, SKILLS, createRng(SEED)),
     );
   });
 });
 
-describe('the faith pillar reaches passing too', () => {
-  it('a composed player keeps more under pressure', () => {
-    const m = moment({ ball: { x: 18, y: 20 }, teammates: [{ id: 'mate-0', point: { x: -6, y: 10 } }], defenders: [{ id: 'd', point: { x: 6, y: 15 } }] });
-    const aim = aimAt(m.ball, m.teammates[0]!.point);
+describe('the flight decides', () => {
+  it('counts a cross that sneaks in as his own goal', () => {
+    const m = moment({
+      ball: { x: 20, y: 6 },
+      teammates: [{ id: 'mate-0', point: { x: -16, y: 2 } }],
+      defenders: [],
+      keeper: { x: 3.4, y: 0.7 },
+    });
+    const aim = aimAt(m.ball, { x: -14, y: 2.5 }, 1);
+    expect(classifyAction(m, aim)).toBe('cross');
+    // Struck hard on its left, it bends in towards the goal.
+    const result = resolveAction(m, aim, { x: -0.6, y: 0 }, SKILLS, createRng(SEED));
+    expect(result).toMatchObject({ kind: 'shot', goal: true, scoredByPlayer: true, pass: null });
+  });
 
-    const completes = (composure: number) => {
-      const rng = createRng(SEED);
-      let ok = 0;
-      for (let i = 0; i < 1500; i += 1) {
-        const r = resolveAction(m, aim, { ...SKILLS, composure }, 1, rng);
-        if (r.pass?.outcome === 'complete') ok += 1;
+  it('changes with the contact, from the very same aim', () => {
+    const m = moment({ defenders: [], keeper: { x: 3, y: 0.7 } });
+    const aim = aimAt(m.ball, { x: -2.5, y: 0 }, 1);
+    const outcome = (y: number) => resolveAction(m, aim, { x: 0, y }, SKILLS, createRng(SEED)).shot?.outcome;
+    expect(outcome(0)).toBe('goal');
+    expect(outcome(-0.95)).toBe('off-target');
+  });
+
+  it('has a verdict for every moment the game can create', () => {
+    for (const type of KEY_MOMENT_TYPES) {
+      for (let seed = 0; seed < 40; seed += 1) {
+        const m = generateMatchMoment(type, 30, 0, createRng(seed));
+        const rng = createRng(seed + 1000);
+        const angle = rng.float(0, Math.PI * 2);
+        const result = resolveAction(
+          m,
+          { dir: { x: Math.cos(angle), y: Math.sin(angle) }, power: rng.next() },
+          { x: rng.float(-0.7, 0.7), y: rng.float(-0.7, 0.7) },
+          SKILLS,
+          rng,
+        );
+        expect(Boolean(result.shot) !== Boolean(result.pass), `${type} ${String(seed)}`).toBe(true);
+        expect(result.goal).toBe(result.scoredByPlayer || (result.goal && result.receiverId !== null));
       }
-      return ok;
-    };
+    }
+  });
+});
 
-    expect(completes(95)).toBeGreaterThan(completes(10));
+describe('missedBall', () => {
+  it('is nobody’s shot and nobody’s pass', () => {
+    const m = moment();
+    expect(missedBall(m, aimAt(m.ball, { x: 0, y: 0 }))).toMatchObject({ kind: 'shot', shot: null, pass: null, goal: false, flight: null });
   });
 });

@@ -19,6 +19,12 @@ export type AttributeKey = (typeof ATTRIBUTE_KEYS)[number];
 
 export type Attributes = Record<AttributeKey, number>;
 
+/** How hard he strikes a ball. Trained week by week, the same for everyone at the start. */
+export const STRENGTH: AttributeKey = 'physical';
+
+/** What the creation screen lets him spend points on. */
+export const CREATION_KEYS: readonly AttributeKey[] = ATTRIBUTE_KEYS.filter((key) => key !== STRENGTH);
+
 /**
  * Attributes live on a 1..99 scale.
  *

@@ -121,6 +121,7 @@ export function prepareMatchday(
       finishing: state.player.attributes.finishing,
       passing: state.player.attributes.passing,
       dribbling: state.player.attributes.dribbling,
+      strength: state.player.attributes.physical,
       composure: composureFor(state.player),
       keeperRating: keeperRatingOf(opponent),
     },
@@ -139,6 +140,11 @@ export function actionRngFor(state: GameState, round: number, momentIndex: numbe
   return createRng(
     deriveSeed(state.seed, 'player-action', state.clock.season, round, state.player.id, momentIndex),
   );
+}
+
+/** The ball that will roll in for a moment: seeded apart, so it never shifts the action's luck. */
+export function deliveryRngFor(state: GameState, round: number, momentIndex: number): Rng {
+  return actionRngFor(state, round, momentIndex).fork('delivery');
 }
 
 /**

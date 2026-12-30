@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { DEFAULT_APPEARANCE } from '@/engine/domain/appearance';
 import { createRng, deriveSeed } from '@/engine/rng';
-import { classifyAction, resolveAction } from '@/engine/sim/action';
-import type { ActionResult, PlayerSkills } from '@/engine/sim/action';
+import { classifyAction, missedBall, resolveAction } from '@/engine/sim/action';
+import type { ActionResult, Aim, PlayerSkills } from '@/engine/sim/action';
+import { rollDelivery } from '@/engine/sim/strike';
+import type { Contact, Delivery } from '@/engine/sim/strike';
 import { generateMatchMoment } from '@/engine/sim/spatialMoment';
 import type { KeyMomentType, MatchMoment } from '@/engine/sim/spatialMoment';
 import { buildScene } from '@/render/buildScene';
@@ -12,15 +14,16 @@ import { sampleActionAnimation } from '@/render/topdownAnimation';
 import type { AimIndicator } from '@/render/topdownScene';
 import { t } from '@/ui/i18n';
 import { animationSpecFor } from '@/ui/match/animationSpec';
+import { PullGuide } from '@/ui/match/PullGuide';
+import type { Pull } from '@/ui/match/PullGuide';
 import { defaultSlingConfig, previewSling, readSling } from '@/ui/match/slingControl';
 import type { ScreenPoint } from '@/ui/match/slingControl';
+import { StrikeOverlay } from '@/ui/match/StrikeOverlay';
 import { useTopDownRenderer } from '@/ui/match/useTopDownRenderer';
 
 /**
- * Interactive control demo (slice D): pull back from the ball and release. The
- * arrow shows where the ball will go and colours itself by what the aim would
- * do — green to shoot, blue to pass, amber to cross. Grows into the real match
- * in slice F; for now it exists to feel the slingshot on a phone.
+ * The practice pitch: the same pull, the same strike and the same physics as a
+ * match, over and over, with nothing at stake.
  */
 
 const KITS = {
@@ -33,9 +36,12 @@ const SKILLS: PlayerSkills = {
   finishing: 62,
   passing: 62,
   dribbling: 58,
+  strength: 50,
   composure: 55,
   keeperRating: 52,
 };
+
+const PRACTICE_PRESSURE = 0.4;
 
 const PRESETS: readonly KeyMomentType[] = ['shot', 'through-ball', 'cross', 'dribble'];
 
@@ -51,6 +57,8 @@ export function TopDownPlay() {
   const [attempt, setAttempt] = useState(0);
   const [aim, setAim] = useState<AimIndicator | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
+  const [pull, setPull] = useState<Pull | null>(null);
+  const [strike, setStrike] = useState<{ readonly aim: Aim; readonly delivery: Delivery } | null>(null);
 
   const dragStart = useRef<ScreenPoint | null>(null);
   const animating = useRef(false);
@@ -81,7 +89,11 @@ export function TopDownPlay() {
     return dragOnPitch(topDownCamera(moment.ball, { width: rect.width, height: rect.height }));
   };
 
-  const config = defaultSlingConfig(containerRef.current?.clientHeight ?? 780);
+  const slingConfig = () =>
+    defaultSlingConfig({
+      width: containerRef.current?.clientWidth ?? 390,
+      height: containerRef.current?.clientHeight ?? 780,
+    });
 
   const localPoint = (e: React.PointerEvent): ScreenPoint => {
     const rect = containerRef.current?.getBoundingClientRect();
@@ -89,9 +101,9 @@ export function TopDownPlay() {
   };
 
   /** Plays the ball flight, then reports the outcome to React. */
-  const playAction = (outcome: ActionResult, power: number) => {
+  const playAction = (outcome: ActionResult, played: Aim) => {
     animating.current = true;
-    const spec = animationSpecFor(moment.ball, outcome, power);
+    const spec = animationSpecFor(moment.ball, outcome, played);
     const base = buildScene({
       moment,
       appearance: DEFAULT_APPEARANCE,
@@ -137,11 +149,14 @@ export function TopDownPlay() {
     [],
   );
 
+  const rngFor = (purpose: string) => createRng(deriveSeed(20260721, purpose, presetIndex, attempt));
+
   const onPointerDown = (e: React.PointerEvent) => {
-    if (animating.current) return;
+    if (animating.current || (strike && !result)) return;
     if (result) {
       // Tap after a result: next situation.
       setResult(null);
+      setStrike(null);
       setPresetIndex((i) => i + 1);
       return;
     }
@@ -151,29 +166,40 @@ export function TopDownPlay() {
 
   const onPointerMove = (e: React.PointerEvent) => {
     if (!dragStart.current || result || animating.current) return;
-    const reading = previewSling(dragStart.current, localPoint(e), cameraFor(), config);
+    const current = localPoint(e);
+    const config = slingConfig();
+    const reading = previewSling(dragStart.current, current, cameraFor(), config);
     const kind = classifyAction(moment, { dir: reading.dir, power: reading.power });
     setAim({ dir: reading.dir, power: reading.power, kind });
+    setPull({ start: dragStart.current, current, power: reading.power, limitPx: config.maxDragPx });
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
     const start = dragStart.current;
     dragStart.current = null;
-    setAim(null);
+    setPull(null);
     if (!start || result || animating.current) return;
 
-    const reading = readSling(start, localPoint(e), cameraFor(), config);
-    if (!reading) return; // cancelled pull
+    const reading = readSling(start, localPoint(e), cameraFor(), slingConfig());
+    if (!reading) {
+      setAim(null); // cancelled pull
+      return;
+    }
 
-    const outcome = resolveAction(
-      moment,
-      { dir: reading.dir, power: reading.power },
-      SKILLS,
-      0.4,
-      createRng(deriveSeed(20260721, presetIndex, attempt)),
-    );
+    setStrike({
+      aim: { dir: reading.dir, power: reading.power },
+      delivery: rollDelivery(PRACTICE_PRESSURE, SKILLS.composure, rngFor('delivery')),
+    });
+  };
+
+  const onStrike = (contact: Contact | null) => {
+    if (!strike) return;
+    const outcome = contact
+      ? resolveAction(moment, strike.aim, contact, SKILLS, rngFor('action'))
+      : missedBall(moment, strike.aim);
+    setAim(null);
     setAttempt((a) => a + 1);
-    playAction(outcome, reading.power);
+    playAction(outcome, strike.aim);
   };
 
   return (
@@ -186,6 +212,9 @@ export function TopDownPlay() {
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
       />
+
+      {pull && <PullGuide pull={pull} />}
+      {strike && <StrikeOverlay delivery={strike.delivery} onStrike={onStrike} />}
 
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between px-4 py-3 text-white">
         <span className="eyebrow text-white/50">{t(`match.moment.${moment.type}` as never)}</span>

@@ -8,7 +8,7 @@ import type { ScreenPoint } from './slingControl';
 
 const PHONE: Viewport = { width: 390, height: 780 };
 const CAM = dragOnPitch(topDownCamera({ x: 0, y: 16 }, PHONE));
-const CONFIG = defaultSlingConfig(PHONE.height);
+const CONFIG = defaultSlingConfig(PHONE);
 
 const at = (x: number, y: number): ScreenPoint => ({ x, y });
 
@@ -36,6 +36,17 @@ describe('the ball goes opposite the pull', () => {
   it('returns a unit direction', () => {
     const reading = readSling(at(200, 500), at(140, 610), CAM, CONFIG);
     expect(Math.hypot(reading!.dir.x, reading!.dir.y)).toBeCloseTo(1, 6);
+  });
+});
+
+describe('the limit of the pull', () => {
+  it('can be reached starting on the ball, on any phone', () => {
+    // The 3D camera keeps the ball this far down the screen.
+    const ballAt = 0.86;
+    for (const height of [640, 780, 932]) {
+      const { maxDragPx } = defaultSlingConfig({ width: height * 0.5, height });
+      expect(maxDragPx).toBeLessThan(height * (1 - ballAt));
+    }
   });
 });
 

@@ -113,6 +113,18 @@ describe('create', () => {
   });
 });
 
+describe('trainStrength', () => {
+  it('writes the stronger, more tired man to the save', async () => {
+    await store().create(DRAFT, NOW);
+    await store().trainStrength();
+
+    const persisted = await readSave(AUTO_SLOT);
+    if (!persisted.ok) throw new Error('save missing');
+    expect(persisted.state.player.attributes.physical).toBe(STARTING_ATTRIBUTE + 1);
+    expect(persisted.state.player.condition.energy).toBeLessThan(100);
+  });
+});
+
 describe('save', () => {
   it('persists what the engine produced, so a reload sees it', async () => {
     await store().create(DRAFT, NOW);

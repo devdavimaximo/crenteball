@@ -46,21 +46,20 @@ export const CONDITION_MAX = 100;
 /**
  * Energy a week of ordinary life gives back.
  *
- * Deliberately smaller than a match costs: playing every week draws the tank
- * down faster than resting fills it, so a run of fixtures without rest is felt.
- * Training (M4.6) will pull from the same tank, and a season of both is meant
- * to force a choice — the exact numbers are the M4.9 balance pass's to settle.
+ * A match and a little more: playing every week is sustainable, and what is
+ * left over is his to spend. Below the cost of a match, as this once was, the
+ * tank ran dry by round ten whatever he did, and training could only ever be
+ * a mistake. The choice is meant to be between a stronger leg and a fresher
+ * Saturday, not between training and playing at all.
  */
-export const WEEKLY_ENERGY_RECOVERY = 25;
+export const WEEKLY_ENERGY_RECOVERY = 45;
 
 /**
  * Energy a match costs.
  *
- * A flat cost this slice: what a match takes out of a player scaling with his
- * position, the opponent or how hard the game was is a fatigue curve, and
- * there is nothing yet — no training — competing for the same energy to
- * calibrate it against. The shape that matters now is only that a match costs
- * more than a week restores.
+ * A flat cost: what a match takes out of a player scaling with his position,
+ * the opponent or how hard the game was is a fatigue curve, and belongs to the
+ * balance pass that can compare it with a season of training.
  */
 export const MATCH_ENERGY_COST = 35;
 
@@ -94,6 +93,18 @@ export const FORM_INERTIA = 0.4;
  * span from here to the rating extremes is what maps onto the 0..100 range.
  */
 export const FORM_NEUTRAL_RATING = 6;
+
+/**
+ * Strength training: one session, one point, paid in energy.
+ *
+ * Everyone starts with the same leg (STARTING_ATTRIBUTE), so how hard he hits
+ * in his tenth season is entirely what he put into it. Each point costs a
+ * little more than the last — early gains are quick, the last ones are a
+ * career's work.
+ */
+export const TRAINING_ENERGY_BASE = 10;
+/** Points of strength above the start that add one more energy to the cost. */
+export const TRAINING_POINTS_PER_EXTRA_ENERGY = 6;
 
 /** A first professional contract does not make anyone rich. */
 export const STARTING_BALANCE = fromUnits(500);

@@ -19,7 +19,7 @@ export function Pitch2D({ scene, play, onSettled, onCue, projector }: PitchProps
     if (!play) return;
     const startedAt = performance.now();
     let settled = false;
-    latest.current.onCue('kick');
+    if (play.outcome !== 'whiff') latest.current.onCue('kick');
     let handle = 0;
 
     const tick = (now: number) => {

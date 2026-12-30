@@ -5,12 +5,12 @@
  * screen's requestAnimationFrame loop asks for frames and draws them, so the
  * animation is deterministic and a dropped frame only skips, never desyncs.
  *
- * The spec says only where the ball starts and ends, how high it arcs and what
- * happened; turning a resolved action into that spec is the caller's job, which
- * keeps this module free of game rules.
+ * A spec normally carries the path the engine flew, and that path is what is
+ * drawn. Without one — a team-mate finishing a pass — a simple arc stands in.
  */
 import type { Point } from '@/engine/domain/pitch';
 import { distance } from '@/engine/domain/pitch';
+import type { BallFlight } from '@/engine/sim/ballFlight';
 
 export type FlightOutcome =
   | 'goal'
@@ -20,7 +20,9 @@ export type FlightOutcome =
   | 'blocked'
   | 'complete'
   | 'intercepted'
-  | 'overhit';
+  | 'overhit'
+  /** He swung and never touched it. */
+  | 'whiff';
 
 export interface ActionAnimationSpec {
   readonly from: Point;
@@ -31,6 +33,7 @@ export interface ActionAnimationSpec {
   readonly goal: boolean;
   /** 0..1 — a harder strike flies faster and kicks up more turf. */
   readonly power: number;
+  readonly flight?: BallFlight;
 }
 
 export interface BallPoint {
@@ -71,6 +74,7 @@ const AFTERMATH_MS: Record<FlightOutcome, number> = {
   complete: 350,
   intercepted: 350,
   overhit: 350,
+  whiff: 350,
 };
 
 const TRAIL_SAMPLES = 7;
@@ -83,11 +87,23 @@ const clamp01 = (t: number): number => Math.min(1, Math.max(0, t));
 const easeOut = (t: number): number => 1 - (1 - t) ** 2;
 
 export function flightMs(spec: ActionAnimationSpec): number {
+  if (spec.flight) return spec.flight.at.t * 1000;
   const speed = MIN_SPEED + (MAX_SPEED - MIN_SPEED) * spec.power;
   return Math.min(1100, Math.max(220, (distance(spec.from, spec.to) / speed) * 1000));
 }
 
+/** Where the engine had the ball, between the two points it kept. */
+function ballOnPath({ points }: BallFlight, seconds: number): BallPoint {
+  const next = points.findIndex((point) => point.t >= seconds);
+  const b = points[next === -1 ? points.length - 1 : next]!;
+  const a = points[Math.max(0, next - 1)] ?? b;
+  const t = next > 0 && b.t > a.t ? (seconds - a.t) / (b.t - a.t) : 1;
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, h: a.h + (b.h - a.h) * t };
+}
+
 function ballAt(spec: ActionAnimationSpec, elapsedMs: number): BallPoint {
+  if (spec.flight) return ballOnPath(spec.flight, elapsedMs / 1000);
+
   const travel = flightMs(spec);
 
   if (elapsedMs < travel) {

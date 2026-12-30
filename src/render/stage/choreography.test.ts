@@ -32,6 +32,12 @@ const spec = (outcome: FlightOutcome, over: Partial<ActionAnimationSpec> = {}): 
 const at = (s: ActionAnimationSpec, ms: number) => stagePlay(scene, planPlay(scene, s), ms, shot);
 
 describe('stagePlay', () => {
+  it('swings at the goal even when the ball runs on behind him', () => {
+    const behind = { x: scene.ball.x, y: scene.ball.y + 7 };
+    const { player } = at(spec('whiff', { to: behind, goal: false }), 200).scene;
+    expect(player.face!.y).toBeLessThan(player.at.y);
+  });
+
   it('keeps the ball still until the boot reaches it', () => {
     const early = at(spec('goal'), 200).scene;
     expect(early.ball).toEqual({ x: scene.ball.x, y: scene.ball.y });

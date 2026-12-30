@@ -4,9 +4,11 @@ import { BRASIL_NAMES, LIGA_BRASIL, findClub } from '@/content';
 import type { ClubData } from '@/content';
 import type { GameState } from '@/engine/domain/state';
 import { createRng, deriveSeed } from '@/engine/rng';
-import { classifyAction, resolveAction } from '@/engine/sim/action';
-import type { ActionResult } from '@/engine/sim/action';
-import { actionRngFor, matchdayResult, prepareMatchday } from '@/engine/systems/matchday';
+import { classifyAction, missedBall, resolveAction } from '@/engine/sim/action';
+import type { ActionResult, Aim } from '@/engine/sim/action';
+import { rollDelivery } from '@/engine/sim/strike';
+import type { Contact, Delivery } from '@/engine/sim/strike';
+import { actionRngFor, deliveryRngFor, matchdayResult, prepareMatchday } from '@/engine/systems/matchday';
 import { MATCH_MINUTES, finalScore, pressureFor, scoreAt } from '@/engine/systems/playerMatch';
 import { matchPerformance } from '@/engine/systems/rating';
 import type { RatedShot } from '@/engine/systems/rating';
@@ -22,8 +24,11 @@ import { matchKits } from '@/ui/match/kits';
 import { MatchHud, MuteButton } from '@/ui/match/MatchHud';
 import { MatchPitch } from '@/ui/match/MatchPitch';
 import type { DragProjector } from '@/ui/match/pitch';
+import { PullGuide } from '@/ui/match/PullGuide';
+import type { Pull } from '@/ui/match/PullGuide';
 import { defaultSlingConfig, previewSling, readSling } from '@/ui/match/slingControl';
 import type { ScreenPoint } from '@/ui/match/slingControl';
+import { StrikeOverlay } from '@/ui/match/StrikeOverlay';
 import { useStadiumSound } from '@/ui/match/useStadiumSound';
 import { useCareerStore } from '@/ui/stores/careerStore';
 
@@ -32,8 +37,8 @@ import { useCareerStore } from '@/ui/stores/careerStore';
  *
  * Everything about *this* match — who he faces, how strong they are, which
  * keeper is in the way, how steady he feels — comes from the career through
- * `prepareMatchday`. The screen decides nothing: it reads a drag, animates the
- * ball to the outcome the engine returned, and at full time hands one
+ * `prepareMatchday`. The screen decides nothing: it reads a drag for the aim and
+ * a tap for the strike, plays the flight the engine returned, and at full time hands one
  * `PlayedMatch` back to the save.
  *
  * The engine plans the fixture up front — his moments, and when the other
@@ -46,10 +51,17 @@ function kitOf(club: ClubData | undefined, fallback: { primary: string; secondar
   return club ? { primary: club.colours.primary, secondary: club.colours.secondary } : fallback;
 }
 
-type Phase = 'intro' | 'aiming' | 'outcome' | 'fulltime';
+type Phase = 'intro' | 'aiming' | 'striking' | 'outcome' | 'fulltime';
+
+/** The aim is settled and the ball is on its way: all that is left is to hit it. */
+interface Strike {
+  readonly aim: Aim;
+  readonly delivery: Delivery;
+}
 
 /** Maps an action outcome to the banner shown after it settles. */
 function outcomeLabel(result: ActionResult): TranslationKey {
+  if (!result.flight) return 'match.outcome.whiff';
   if (result.goal) return result.scoredByPlayer ? 'shot.outcome.goal' : 'match.outcome.assist';
   if (result.kind === 'shot') {
     const map = {
@@ -62,6 +74,7 @@ function outcomeLabel(result: ActionResult): TranslationKey {
     return map[result.shot?.outcome ?? 'saved'];
   }
   if (result.pass?.outcome === 'intercepted') return 'match.outcome.passFail';
+  if (result.pass?.outcome === 'overhit') return 'match.outcome.overhit';
   return result.kind === 'cross' ? 'match.outcome.cross' : 'match.outcome.pass';
 }
 
@@ -71,7 +84,7 @@ function ratedShotFor(result: ActionResult): RatedShot | null {
     return { outcome: result.shot.outcome, quality: result.quality };
   }
   if (result.goal) return { outcome: 'goal', quality: result.quality };
-  if (result.pass?.outcome === 'intercepted') return { outcome: 'blocked', quality: 0.35 };
+  if (!result.flight || result.pass?.outcome === 'intercepted') return { outcome: 'blocked', quality: 0.35 };
   return null;
 }
 
@@ -143,6 +156,8 @@ function Fixture({
   const [assists, setAssists] = useState(0);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [aim, setAim] = useState<AimIndicator | null>(null);
+  const [pull, setPull] = useState<Pull | null>(null);
+  const [strike, setStrike] = useState<Strike | null>(null);
 
   const dragStart = useRef<ScreenPoint | null>(null);
   const [play, setPlay] = useState<ActionAnimationSpec | null>(null);
@@ -163,12 +178,16 @@ function Fixture({
         appearance: state.player.appearance,
         kits,
         rng: createRng(deriveSeed(state.seed, 'scene', matchday.round, index)),
-        aim: phase === 'aiming' ? aim : null,
+        aim: play ? null : aim,
       }),
-    [moment, index, phase, aim, kits, state.player.appearance, state.seed, matchday.round],
+    [moment, index, play, aim, kits, state.player.appearance, state.seed, matchday.round],
   );
 
-  const slingConfig = () => defaultSlingConfig(pitchRef.current?.clientHeight ?? 780);
+  const slingConfig = () =>
+    defaultSlingConfig({
+      width: pitchRef.current?.clientWidth ?? 390,
+      height: pitchRef.current?.clientHeight ?? 780,
+    });
   const localPoint = (e: React.PointerEvent): ScreenPoint => {
     const rect = pitchRef.current?.getBoundingClientRect();
     return { x: e.clientX - (rect?.left ?? 0), y: e.clientY - (rect?.top ?? 0) };
@@ -177,6 +196,7 @@ function Fixture({
   const advance = () => {
     setResult(null);
     setPlay(null);
+    setStrike(null);
     if (index + 1 >= plan.moments.length) {
       setPhase('fulltime');
       return;
@@ -214,30 +234,44 @@ function Fixture({
 
   const onPointerMove = (e: React.PointerEvent) => {
     if (phase !== 'aiming' || !dragStart.current || play || !projector.current) return;
-    const reading = previewSling(dragStart.current, localPoint(e), projector.current, slingConfig());
+    const current = localPoint(e);
+    const config = slingConfig();
+    const reading = previewSling(dragStart.current, current, projector.current, config);
     const kind = classifyAction(moment, { dir: reading.dir, power: reading.power });
     setAim({ dir: reading.dir, power: reading.power, kind });
+    setPull({ start: dragStart.current, current, power: reading.power, limitPx: config.maxDragPx });
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
     const start = dragStart.current;
     dragStart.current = null;
-    setAim(null);
+    setPull(null);
     if (phase !== 'aiming' || !start || play || !projector.current) return;
 
     const reading = readSling(start, localPoint(e), projector.current, slingConfig());
-    if (!reading) return;
+    if (!reading) {
+      setAim(null);
+      return;
+    }
 
-    const outcome = resolveAction(
-      moment,
-      { dir: reading.dir, power: reading.power },
-      matchday.skills,
-      pressure,
-      actionRngFor(state, matchday.round, index),
-    );
+    // The aim stays painted on the grass: from here on, nothing can change it.
+    const settled: Aim = { dir: reading.dir, power: reading.power };
+    setAim({ ...settled, kind: classifyAction(moment, settled) });
+    setStrike({
+      aim: settled,
+      delivery: rollDelivery(pressure, matchday.skills.composure, deliveryRngFor(state, matchday.round, index)),
+    });
+    setPhase('striking');
+  };
 
+  const onStrike = (contact: Contact | null) => {
+    if (!strike) return;
+    const outcome = contact
+      ? resolveAction(moment, strike.aim, contact, matchday.skills, actionRngFor(state, matchday.round, index))
+      : missedBall(moment, strike.aim);
+    setAim(null);
     setResult(outcome);
-    setPlay(animationSpecFor(moment.ball, outcome, reading.power));
+    setPlay(animationSpecFor(moment.ball, outcome, strike.aim));
   };
 
   const full = finalScore(plan, playerGoalMinutes);
@@ -287,6 +321,9 @@ function Fixture({
           boards={boards}
         />
       </div>
+
+      {pull && <PullGuide pull={pull} />}
+      {strike && <StrikeOverlay key={moment.id} delivery={strike.delivery} onStrike={onStrike} />}
 
       <MatchHud
         homeShort={homeShort ?? matchday.clubId}

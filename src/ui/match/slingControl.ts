@@ -20,7 +20,7 @@ export interface ScreenPoint {
 export interface SlingConfig {
   /** Shorter pulls than this are a cancel, not a weak shot. */
   readonly minDragPx: number;
-  /** Pull length that maps to full power. */
+  /** The limit: a pull this long is full power, and a longer one is no stronger. */
   readonly maxDragPx: number;
   /** Any committed pull launches at least this hard. */
   readonly minPower: number;
@@ -35,12 +35,14 @@ export interface SlingReading {
   readonly dragPx: number;
 }
 
-export function defaultSlingConfig(viewportHeight: number): SlingConfig {
-  return {
-    minDragPx: viewportHeight * 0.04,
-    maxDragPx: viewportHeight * 0.32,
-    minPower: 0.12,
-  };
+/**
+ * One limit for every ball of the match, whatever the moment: the same pull is
+ * always the same power. Sized so that a pull starting on the
+ * ball itself, low on the screen, still has room to reach it.
+ */
+export function defaultSlingConfig(viewport: { readonly width: number; readonly height: number }): SlingConfig {
+  const maxDragPx = Math.min(viewport.width * 0.3, viewport.height * 0.135);
+  return { minDragPx: maxDragPx * 0.14, maxDragPx, minPower: 0.1 };
 }
 
 /**

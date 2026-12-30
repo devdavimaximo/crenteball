@@ -19,7 +19,7 @@ import {
   STARTING_ATTRIBUTE_POINTS,
 } from '@/engine/balance/career';
 import type { Appearance } from '@/engine/domain/appearance';
-import { ATTRIBUTE_KEYS } from '@/engine/domain/attributes';
+import { ATTRIBUTE_KEYS, STRENGTH } from '@/engine/domain/attributes';
 import type { Attributes } from '@/engine/domain/attributes';
 import type { Money } from '@/engine/domain/money';
 import { fromCents } from '@/engine/domain/money';
@@ -66,14 +66,16 @@ export function firstClubRngFor(seed: Seed): Rng {
 export type AttributeIssue =
   | { readonly kind: 'wrong-total'; readonly spent: number; readonly allowed: number }
   | { readonly kind: 'below-base'; readonly key: keyof Attributes }
-  | { readonly kind: 'above-cap'; readonly key: keyof Attributes; readonly cap: number };
+  | { readonly kind: 'above-cap'; readonly key: keyof Attributes; readonly cap: number }
+  /** Strength is trained, never bought: everyone starts with the same leg. */
+  | { readonly kind: 'fixed'; readonly key: keyof Attributes };
 
 /**
  * Checks a creation-screen attribute spread.
  *
- * Two rules, both about the shape of the player who walks out of creation: he
- * spends exactly the points he is given, and no single attribute is pushed to
- * a cartoon. A 99-finishing, 1-everything-else build would beat the match
+ * Three rules, all about the shape of the player who walks out of creation: he
+ * spends exactly the points he is given, none of them on strength, and no
+ * single attribute is pushed to a cartoon. A 99-finishing, 1-everything-else build would beat the match
  * minigame without ever playing football.
  */
 export function validateStartingAttributes(attributes: Attributes): AttributeIssue[] {
@@ -82,7 +84,8 @@ export function validateStartingAttributes(attributes: Attributes): AttributeIss
 
   for (const key of ATTRIBUTE_KEYS) {
     const value = attributes[key];
-    if (value < STARTING_ATTRIBUTE) issues.push({ kind: 'below-base', key });
+    if (key === STRENGTH && value !== STARTING_ATTRIBUTE) issues.push({ kind: 'fixed', key });
+    else if (value < STARTING_ATTRIBUTE) issues.push({ kind: 'below-base', key });
     else if (value > MAX_STARTING_ATTRIBUTE) {
       issues.push({ kind: 'above-cap', key, cap: MAX_STARTING_ATTRIBUTE });
     }

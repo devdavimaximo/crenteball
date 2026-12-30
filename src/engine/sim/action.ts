@@ -4,8 +4,8 @@
  * The top-down promise: you look up, and where you aim decides what you do.
  * Point at the goal and it is a shot; point at a teammate and it is a pass;
  * a wide ball into the box is a cross. This module is the classifier and the
- * dispatcher — it reads the aim, decides the action, and hands off to the
- * shot or pass model, which do the actual resolving.
+ * dispatcher — it reads the aim, launches the ball from where it was struck,
+ * and puts a name to how the flight ended.
  *
  * Pure and deterministic. The aim is a direction plus power, exactly what the
  * slingshot control produces; nothing here knows about pixels or drags.
@@ -23,11 +23,15 @@ import {
 } from '@/engine/domain/pitch';
 import type { Rng } from '@/engine/rng';
 
+import type { BallFlight } from './ballFlight';
+import { flyBall } from './ballFlight';
 import type { PassResult } from './pass';
-import { resolvePass } from './pass';
-import type { ShotResult } from './shot';
-import { resolveShot } from './shot';
+import { assistChance } from './pass';
+import type { ShotOutcome, ShotResult } from './shot';
+import { chanceQuality } from './shot';
 import type { Actor, MatchMoment } from './spatialMoment';
+import type { Contact } from './strike';
+import { launchFrom } from './strike';
 
 export type ActionKind = 'shot' | 'pass' | 'cross' | 'through-ball';
 
@@ -41,6 +45,7 @@ export interface PlayerSkills {
   readonly finishing: number;
   readonly passing: number;
   readonly dribbling: number;
+  readonly strength: number;
   readonly composure: number;
   readonly keeperRating: number;
 }
@@ -59,6 +64,8 @@ export interface ActionResult {
   readonly scoredByPlayer: boolean;
   /** 0..1 quality of the chance created or taken — for the rating. */
   readonly quality: number;
+  /** The path the ball really took. Null when he never touched it. */
+  readonly flight: BallFlight | null;
 }
 
 const GOAL: Point = { x: 0, y: 0 };
@@ -123,88 +130,87 @@ export function classifyAction(moment: MatchMoment, aim: Aim): ActionKind {
   return 'through-ball';
 }
 
-/** The goal-line crossing as a normalised x for the shot model. */
-function shotAimX(ball: Point, aim: Aim): number {
-  return Math.max(-1.3, Math.min(1.3, goalLineCrossingX(ball, aim) / GOAL_HALF_WIDTH));
-}
-
 function defendersInShotLane(moment: MatchMoment): number {
   return moment.defenders.filter((d) => distanceToSegment(d.point, moment.ball, GOAL) < 2.5).length;
 }
 
+function shotOf(moment: MatchMoment, outcome: ShotOutcome): ShotResult {
+  return {
+    outcome,
+    xG: chanceQuality({
+      distance: distanceToGoal(moment.ball),
+      angle: angleToGoal(moment.ball),
+      defenders: defendersInShotLane(moment),
+    }),
+  };
+}
+
+/** How a flight ended, if it ended at the goal, whatever he meant by it. */
+const AT_GOAL: Partial<Record<BallFlight['end'], ShotOutcome>> = { goal: 'goal', saved: 'saved', post: 'post' };
+
 export function resolveAction(
   moment: MatchMoment,
   aim: Aim,
+  contact: Contact,
   skills: PlayerSkills,
-  pressure: number,
   rng: Rng,
 ): ActionResult {
   const kind = classifyAction(moment, aim);
+  const isShot = kind === 'shot';
 
-  if (kind === 'shot') {
-    const shot = resolveShot(
-      {
-        aimX: shotAimX(moment.ball, aim),
-        // Height is not controlled from above; a little variance keeps a shot
-        // from being perfectly placed every time.
-        aimY: 0.28 + rng.float(0, 0.28),
-        power: aim.power,
-        curve: 0,
-      },
-      {
-        distance: distanceToGoal(moment.ball),
-        angle: angleToGoal(moment.ball),
-        defenders: defendersInShotLane(moment),
-        finishing: skills.finishing,
-        dribbling: skills.dribbling,
-        composure: skills.composure,
-        pressure,
-        keeperRating: skills.keeperRating,
-      },
-      rng,
-    );
-
-    return {
-      kind,
-      shot,
-      pass: null,
-      receiverId: null,
-      goal: shot.outcome === 'goal',
-      scoredByPlayer: shot.outcome === 'goal',
-      quality: shot.xG,
-    };
-  }
-
-  // A pass, cross or ball into space.
-  const receiver = receiverFor(moment, aim);
-  const target: Point = receiver
-    ? receiver.point
-    : { x: moment.ball.x + aim.dir.x * 22, y: Math.max(0, moment.ball.y + aim.dir.y * 22) };
-
-  const pass = resolvePass(
+  const flight = flyBall(
     {
       from: moment.ball,
-      to: target,
+      launch: launchFrom(aim.dir, aim.power, contact, {
+        strength: skills.strength,
+        technique: isShot ? skills.finishing : skills.passing,
+        dribbling: skills.dribbling,
+      }),
       defenders: moment.defenders.map((d) => d.point),
-      passing: skills.passing,
-      composure: skills.composure,
-      pressure,
-      power: aim.power,
-      isCross: kind === 'cross',
+      teammates: isShot ? [] : moment.teammates.map((m) => m.point),
+      keeper: moment.keeper,
+      keeperRating: skills.keeperRating,
+      finishing: skills.finishing,
     },
     rng,
   );
 
-  // A completed ball into a dangerous spot may be finished by the teammate.
-  const scored = pass.outcome === 'complete' && rng.chance(pass.assistChance);
+  // A cross that sneaks in is a goal all the same.
+  const atGoal = AT_GOAL[flight.end];
+  if (isShot || atGoal) {
+    const shot = shotOf(moment, atGoal ?? (flight.end === 'defender' ? 'blocked' : 'off-target'));
+    const goal = shot.outcome === 'goal';
+    return { kind: 'shot', shot, pass: null, receiverId: null, goal, scoredByPlayer: goal, quality: shot.xG, flight };
+  }
 
+  const complete = flight.end === 'teammate';
+  const chance = complete ? assistChance(flight.at, kind === 'cross', skills.passing) : 0;
   return {
     kind,
     shot: null,
-    pass,
-    receiverId: receiver?.id ?? null,
-    goal: scored,
+    pass: {
+      outcome: complete ? 'complete' : flight.end === 'defender' ? 'intercepted' : 'overhit',
+      assistChance: chance,
+    },
+    receiverId: complete ? (moment.teammates[flight.by ?? -1]?.id ?? null) : null,
+    // The team-mate may finish it on the spot.
+    goal: complete && rng.chance(chance),
     scoredByPlayer: false,
-    quality: pass.assistChance,
+    quality: chance,
+    flight,
+  };
+}
+
+/** The ball went by and he never touched it. */
+export function missedBall(moment: MatchMoment, aim: Aim): ActionResult {
+  return {
+    kind: classifyAction(moment, aim),
+    shot: null,
+    pass: null,
+    receiverId: null,
+    goal: false,
+    scoredByPlayer: false,
+    quality: 0,
+    flight: null,
   };
 }

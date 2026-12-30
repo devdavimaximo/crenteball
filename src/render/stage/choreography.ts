@@ -173,22 +173,29 @@ function netSwing(seconds: number): number {
   return Math.exp(-seconds * 2.4) * (0.55 + 0.45 * Math.cos(seconds * 9));
 }
 
-/** Shots arrive at a height; the 2D view only ever needed them to arrive. */
+/** A team-mate's finish arrives at a height; the 2D view only needed it to arrive. */
 function flightHeight(leg: Leg, frame: TopDownFrame, elapsedMs: number): { x: number; y: number; h: number } {
   const { spec } = leg;
-  const isShot = spec.outcome !== 'complete' && spec.outcome !== 'intercepted' && spec.outcome !== 'overhit';
-  if (!isShot || spec.outcome === 'blocked') return frame.ball;
+  // The engine's own path already has its height.
+  if (spec.flight || spec.outcome !== 'goal') return frame.ball;
 
-  const arrival = spec.outcome === 'post' ? 1.3 : 0.35 + spec.power * 1.35;
+  const arrival = 0.35 + spec.power * 1.35;
   const u = clamp01((elapsedMs - leg.strikeMs) / (leg.arriveMs - leg.strikeMs));
   const drop = clamp01((elapsedMs - leg.arriveMs) / 480);
   return { ...frame.ball, h: Math.max(0, frame.ball.h * 0.5 * (1 - drop) + arrival * u * (1 - drop * drop)) };
 }
 
+/** The way he swings: along the ball's first steps, not where a curl ends up. */
+function strikeDirection({ from, to, outcome, flight }: ActionAnimationSpec): Point {
+  // A ball he missed runs on behind him.
+  if (outcome === 'whiff') return directionTo(to, from);
+  return directionTo(from, flight?.points[1] ?? to);
+}
+
 function stagePlayer(scene: TopDownScene, play: Play, elapsedMs: number): Figure {
   const first = play.legs[0]!;
   const last = play.legs[play.legs.length - 1]!;
-  const dir = directionTo(first.spec.from, first.spec.to);
+  const dir = strikeDirection(first.spec);
   const at = stanceBehind(scene.ball, dir);
   const figure: Figure = { ...scene.player, at, face: ahead(at, dir), action: { name: 'kick', time: elapsedMs / 1000 } };
 

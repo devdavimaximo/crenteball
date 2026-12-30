@@ -15,7 +15,7 @@ import {
   randomAppearance,
 } from '@/engine/domain/appearance';
 import type { Appearance } from '@/engine/domain/appearance';
-import { ATTRIBUTE_KEYS, createAttributes } from '@/engine/domain/attributes';
+import { ATTRIBUTE_KEYS, CREATION_KEYS, STRENGTH, createAttributes } from '@/engine/domain/attributes';
 import type { AttributeKey, Attributes } from '@/engine/domain/attributes';
 import { POSITIONS } from '@/engine/domain/state';
 import type { Position } from '@/engine/domain/state';
@@ -311,7 +311,7 @@ export function CreateAthlete() {
               : t('create.noPointsLeft')}
           </p>
 
-          {ATTRIBUTE_KEYS.map((key) => (
+          {CREATION_KEYS.map((key) => (
             <AttributeRow
               key={key}
               attribute={key}
@@ -320,6 +320,10 @@ export function CreateAthlete() {
               onStep={(step) => stepAttribute(key, step)}
             />
           ))}
+
+          <p className="text-xs leading-relaxed text-white/40">
+            {t('create.strengthHint', { n: attributes[STRENGTH] })}
+          </p>
         </Section>
       </div>
 

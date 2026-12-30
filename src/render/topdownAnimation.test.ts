@@ -24,6 +24,7 @@ const OUTCOMES: FlightOutcome[] = [
   'complete',
   'intercepted',
   'overhit',
+  'whiff',
 ];
 
 function frames(s: ActionAnimationSpec, stepMs = 16) {

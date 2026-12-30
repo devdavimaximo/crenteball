@@ -23,6 +23,7 @@ import { firstClubRngFor, startCareer } from '@/engine/systems/career';
 import { settleMatchday } from '@/engine/systems/condition';
 import { recordMatch } from '@/engine/systems/playerSeason';
 import { advanceSeason } from '@/engine/systems/seasonRollover';
+import { trainStrength } from '@/engine/systems/training';
 import { advanceWeek } from '@/engine/systems/week';
 import { AUTO_SLOT } from '@/persistence/db';
 import { deleteSave, readSave, writeSave } from '@/persistence/saves';
@@ -52,11 +53,13 @@ export interface CareerStore {
   discard: () => Promise<void>;
 
   /**
-   * The career's three moves. Each is the same shape — hand the current state
+   * The career's moves. Each is the same shape — hand the current state
    * to an engine function, write what comes back — and each is here rather
    * than in a screen so that no component ever holds a half-applied career.
    */
   playedMatch: (played: PlayedMatch) => Promise<void>;
+  /** One strength session. Does nothing when he is too tired or at his peak. */
+  trainStrength: () => Promise<void>;
   advanceWeek: () => Promise<void>;
   endSeason: () => Promise<void>;
 }
@@ -138,6 +141,13 @@ export const useCareerStore = create<CareerStore>((set, get) => ({
     // save can never hold the match without its consequences.
     const recorded = recordMatch(current, played);
     await get().save(settleMatchday(recorded, played).state);
+  },
+
+  async trainStrength() {
+    const current = get().state;
+    if (!current) return;
+    const result = trainStrength(current);
+    if (result.ok) await get().save(result.state);
   },
 
   async advanceWeek() {

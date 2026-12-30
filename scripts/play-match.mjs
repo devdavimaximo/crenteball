@@ -2,7 +2,8 @@
  * Plays a real match in a real browser, through the real interface.
  *
  * Creates an athlete, walks onto the pitch, takes every key moment with an
- * actual drag and checks that full time arrives with the result on the career.
+ * actual drag and an actual tap on the moving ball, and checks that full time
+ * arrives with the result on the career.
  * It is both the smoke test of the whole match flow and, with the screenshots
  * it leaves in `.preview/`, the way to judge it by eye.
  *
@@ -68,6 +69,15 @@ try {
   await page.waitForTimeout(900);
   await shoot('0-intro');
 
+  /** Taps the ball that is coming, at a spot given in ball radii (x right, y up). */
+  const strikeBall = ([cx, cy]) =>
+    page.locator('[data-strike="live"] canvas').evaluate((canvas, [x, y]) => {
+      const { ballX, ballY, ballR } = canvas.dataset;
+      const box = canvas.getBoundingClientRect();
+      const at = { clientX: box.left + Number(ballX) + x * ballR, clientY: box.top + Number(ballY) - y * ballR };
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, ...at }));
+    }, [cx, cy]);
+
   const fullTime = page.getByText('Fim de jogo');
   let moment = 0;
   while (!(await fullTime.isVisible()) && moment < 12) {
@@ -77,12 +87,20 @@ try {
     await page.mouse.click(195, 420);
     await page.waitForTimeout(250);
     // Pull back from the ball, slightly off centre, and let go.
-    const pull = [[8, 190], [-22, 170], [15, 210]][moment % 3];
+    const pull = [[8, 75], [-22, 100], [15, 190]][moment % 3];
     await page.mouse.move(195, 480);
     await page.mouse.down();
     await page.mouse.move(195 + pull[0], 480 + pull[1], { steps: 8 });
     if (moment <= 2) await shoot(`${moment}-aim`);
     await page.mouse.up();
+    await page.waitForTimeout(1000);
+    if (moment <= 2) await shoot(`${moment}-strike`);
+    // Low on the ball, off to a side, on top; and one left to go by.
+    const contact = [[0.05, -0.3], [0.6, 0], [0, 0.6], null][(moment - 1) % 4];
+    if (contact) {
+      await strikeBall(contact);
+      if (moment <= 2) await shoot(`${moment}-contact`);
+    }
     if (moment <= 2) {
       await page.waitForTimeout(430);
       await shoot(`${moment}-flight`);

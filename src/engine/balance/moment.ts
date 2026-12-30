@@ -108,9 +108,14 @@ export const MOMENT_ARCHETYPES: Readonly<Record<KeyMomentType, MomentArchetype>>
   },
 };
 
-/** The keeper stands a little off his line, shading towards the ball. */
+/**
+ * The keeper stands a little off his line, shading towards the ball.
+ *
+ * Down from 0.35: that left the far half of the goal empty, which an aim that
+ * never strays would punish every single time.
+ */
 export const KEEPER_LINE_Y = 0.7;
-export const KEEPER_SHADE = 0.35;
+export const KEEPER_SHADE = 0.12;
 
 /** A crossing situation reads as wide when the ball is at least this far out. */
 export const CROSS_MIN_ABS_X = 16;

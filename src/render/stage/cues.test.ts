@@ -27,8 +27,12 @@ describe('cuesBetween', () => {
     }
   });
 
+  it('does not make the sound of a kick that never connected', () => {
+    expect(cuesBetween(play('whiff'), 0, 5000)).toEqual(['groan']);
+  });
+
   it('never cheers a miss', () => {
-    for (const outcome of ['saved', 'post', 'off', 'blocked', 'intercepted'] as const) {
+    for (const outcome of ['saved', 'post', 'off', 'blocked', 'intercepted', 'whiff'] as const) {
       expect(cuesBetween(play(outcome), 0, 5000)).not.toContain('roar');
     }
   });

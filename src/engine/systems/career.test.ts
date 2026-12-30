@@ -108,6 +108,11 @@ describe('validateStartingAttributes', () => {
     });
   });
 
+  it('starts everyone with the same strength', () => {
+    const attributes = { ...LEGAL_SPREAD, passing: STARTING_ATTRIBUTE, physical: STARTING_ATTRIBUTE + 5 };
+    expect(validateStartingAttributes(attributes)).toEqual([{ kind: 'fixed', key: 'physical' }]);
+  });
+
   it('rejects a one-attribute build', () => {
     const attributes = { ...createAttributes(STARTING_ATTRIBUTE), finishing: 99 };
     expect(validateStartingAttributes(attributes)).toContainEqual({

@@ -6,7 +6,7 @@ export type SoundCue = 'kick' | 'touch' | 'net' | 'post' | 'roar' | 'groan';
 export function cuesOf(play: Play): { readonly at: number; readonly cue: SoundCue }[] {
   const cues: { at: number; cue: SoundCue }[] = [];
   for (const { strikeMs, arriveMs, spec } of play.legs) {
-    cues.push({ at: strikeMs, cue: 'kick' });
+    if (spec.outcome !== 'whiff') cues.push({ at: strikeMs, cue: 'kick' });
     switch (spec.outcome) {
       case 'goal':
         cues.push({ at: arriveMs, cue: 'net' }, { at: arriveMs + 60, cue: 'roar' });
@@ -24,6 +24,7 @@ export function cuesOf(play: Play): { readonly at: number; readonly cue: SoundCu
       case 'blocked':
       case 'intercepted':
       case 'overhit':
+      case 'whiff':
         cues.push({ at: arriveMs + 80, cue: 'groan' });
         break;
     }

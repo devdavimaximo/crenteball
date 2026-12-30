@@ -18,6 +18,9 @@ import { detectQuality, rememberQuality } from '@/ui/match/qualityPreference';
 /** Frames drawn behind the curtain, while the GPU compiles its shaders. */
 const FRAMES_BEFORE_REVEAL = 4;
 
+/** The tap was the strike, so the swing is already well under way when it shows. */
+const SWING_UNDER_WAY_MS = 190;
+
 interface Current {
   readonly scene: TopDownScene;
   readonly play: Play | null;
@@ -84,7 +87,7 @@ export function Pitch3D(props: PitchProps & { readonly onUnavailable: () => void
       const { scene: base, play: active, shot: framing, onSettled: announce, onCue: sound } = current.current;
       if (active !== playing) {
         playing = active;
-        playStartedAt = now;
+        playStartedAt = now - SWING_UNDER_WAY_MS;
         announced = false;
         heardUntil = 0;
       }
